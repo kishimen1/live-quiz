@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>リアルタイム回答</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --desk: #2F5A4A; --desk-ink: #F1F5F2; --desk-soft: #BCD5C7;
+      --paper: #FFFFFF; --ink: #1C1D1F; --ink-soft: #565B61;
+      --rule: #3F8361; --rule-ink: #2A6346; --rule-soft: #E7F2EB;
+      --red: #D2252B; --red-soft: #FDEEEE;
+      --note: #FFE36E; --note-ink: #574200; --note-deep: #D9A900;
+      --pencil: #8E9297; --stamp-ng: #555A60; --track: #EEF1EF;
+      --mincho: "BIZ UDPMincho", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", serif;
+      --gothic: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    }
+    :root[data-palette="blue"] { --desk: #233A5E; --desk-soft: #BACAE3; --rule: #3566B3; --rule-ink: #244C8F; --rule-soft: #EAF0FA; }
+    :root[data-palette="calm"] { --desk: #575C62; --desk-soft: #D3D6DA; --rule: #3566B3; --rule-ink: #244C8F; --rule-soft: #EAF0FA; --note: #CFE2FF; --note-ink: #1F3E73; --note-deep: #4C7BC4; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; color: var(--ink); font-family: var(--gothic); font-size: 16px; line-height: 1.75;
+      background: radial-gradient(ellipse 90% 60% at 50% 30%, rgba(255,255,255,.07), transparent 70%), var(--desk);
+      min-height: 100vh;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    .wrap { max-width: 42rem; margin: 0 auto; padding: 10px 14px 40px; }
+    header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px 10px; color: var(--desk-ink); }
+    .brand { font-family: var(--mincho); font-size: 15px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .conn { font-size: 13px; color: #A6E3BD; white-space: nowrap; }
+    .conn::before { content: "● "; }
+    .conn.bad { color: #FFB8AC; font-weight: 700; }
+    .card { background: var(--paper); border-radius: 2px; box-shadow: 0 1px 0 rgba(0,0,0,.18), 0 12px 30px rgba(0,0,0,.3); padding: 14px 14px 18px; }
+    .doc-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; border-bottom: 3px double var(--rule); padding-bottom: 6px; margin-bottom: 10px; }
+    .doc-title { font-family: var(--mincho); font-weight: 700; font-size: 20px; letter-spacing: .24em; margin: 0; }
+    .qnum { font-size: 12px; color: var(--ink-soft); border: 1px solid var(--rule); padding: 1px 8px; line-height: 1.6; white-space: nowrap; text-align: right; }
+    .qnum .of { margin-left: 8px; }
+    h1 { font-size: 20px; line-height: 1.45; margin: 0 0 10px; }
+    h2 { font-size: 16px; line-height: 1.5; margin: 0 0 10px; }
+    p { margin: 0 0 12px; }
+    .muted { color: var(--ink-soft); }
+    .small { font-size: 14px; }
+    .lead { font-family: var(--mincho); font-weight: 700; font-size: 18px; }
+    ul.plain { padding-left: 1.2em; margin: 0 0 12px; }
+    ul.plain li { margin-bottom: 4px; }
+    table.form { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+    table.form th, table.form td { border: 1px solid var(--rule); padding: 5px 8px; text-align: left; vertical-align: middle; }
+    table.form th { width: 3.6em; background: var(--rule-soft); color: var(--rule-ink); font-family: var(--mincho); font-weight: 700; font-size: 12px; letter-spacing: .1em; white-space: nowrap; }
+    table.form td { font-size: 14px; line-height: 1.6; }
+    table.form td.ask { font-size: 16.5px; font-weight: 700; }
+    .qtitle { font-weight: 700; }
+    .hint { display: block; font-weight: 400; font-size: 13px; color: var(--ink-soft); }
+    fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+    legend.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .opts { display: grid; border: 1px solid var(--rule); }
+    .opt { position: relative; display: grid; grid-template-columns: 3.3em minmax(0, 1fr); min-height: 48px; border-top: 1px solid var(--rule); background: #fff; cursor: pointer; }
+    .opt:first-child { border-top: 0; }
+    .opt input { position: absolute; opacity: 0; pointer-events: none; }
+    .opt .key { display: grid; place-items: center; background: var(--rule-soft); color: var(--rule-ink); border-right: 1px solid var(--rule); font-family: var(--mincho); font-weight: 700; font-size: 15px; }
+    .opt .otext { padding: 9px 46px 9px 10px; font-size: 14.5px; line-height: 1.55; }
+    .opt.selected { background: var(--red-soft); }
+    .opt.selected .key { background: var(--red); color: #fff; }
+    .opt.selected::after { content: "選"; position: absolute; right: 8px; top: 50%; margin-top: -15px; width: 30px; height: 30px; border: 2px solid var(--red); border-radius: 50%; color: var(--red); display: grid; place-items: center; font-family: var(--mincho); font-weight: 700; font-size: 14px; line-height: 1; transform: rotate(-12deg); filter: url(#ink); }
+    .opt:focus-within { outline: 3px solid var(--note-deep); outline-offset: -3px; }
+    .order-num { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; padding: 0 8px; background: var(--red); color: #fff; }
+    .order-seq { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 36px; margin: 0 0 10px; }
+    .order-seq .chip { padding: 1px 10px; background: var(--red); color: #fff; font-weight: 700; }
+    .order-seq .arrow { color: var(--ink-soft); }
+    .conf-legend { font-family: var(--mincho); font-weight: 700; font-size: 15px; color: var(--rule-ink); margin-bottom: 8px; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .seg label { position: relative; text-align: center; padding: 8px 4px 6px; min-height: 70px; border: 1.5px solid var(--rule); background: #fff; cursor: pointer; font-size: 15px; font-weight: 700; line-height: 1.35; }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg label .seal { display: block; margin: 0 auto 5px; width: 22px; height: 22px; }
+    .seg label small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
+    .seg label.selected { border-color: var(--red); background: var(--red-soft); color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
+    .seg label:focus-within { outline: 3px solid var(--note-deep); outline-offset: 2px; }
+    .seal { display: inline-block; width: 18px; height: 18px; border-radius: 50%; flex: none; }
+    .seal.f3 { background: var(--red); filter: url(#ink); }
+    .seal.f2 { border: 2.5px solid var(--red); filter: url(#ink); }
+    .seal.f1 { border: 2px dashed var(--pencil); }
+    textarea { width: 100%; min-height: 110px; font-size: 16px; background: #fff; border: 1.5px solid var(--rule); padding: 10px 12px; resize: vertical; }
+    textarea:focus { outline: 3px solid var(--note-deep); outline-offset: 1px; }
+    .counter { text-align: right; font-size: 13px; color: var(--ink-soft); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; font-weight: 700; font-size: 18px; padding: 10px 20px; cursor: pointer; border: 0; border-radius: 3px; background: var(--red); color: #fff; letter-spacing: .06em; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn.ghost { background: transparent; color: var(--rule-ink); border: 1.5px solid var(--rule); min-height: 34px; padding: 2px 12px; font-size: 14px; letter-spacing: 0; }
+    .btn:focus-visible { outline: 3px solid var(--note-deep); outline-offset: 2px; }
+    .submit-row { display: grid; gap: 10px; }
+    .submit-row .btn { width: 100%; }
+    .receipt { font-size: 14px; margin: 0; min-height: 1.5em; }
+    .receipt.ok { color: var(--rule-ink); font-weight: 700; }
+    .receipt.bad { color: var(--red); font-weight: 700; }
+    .mine { background: var(--rule-soft); border-left: 4px solid var(--rule); padding: 8px 12px; margin: 0 0 14px; font-size: 15px; }
+    .verdict { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 18px; margin: 4px 0 12px; }
+    .verdict small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); }
+    .vseal { width: 56px; height: 56px; border: 3px solid var(--red); border-radius: 50%; color: var(--red); display: grid; place-items: center; font-family: var(--mincho); font-weight: 700; font-size: 15px; transform: rotate(-12deg); filter: url(#ink); flex: none; animation: vseal-in .45s cubic-bezier(.3,0,.2,1.4) both; }
+    .verdict.ng .vseal { border-color: var(--stamp-ng); color: var(--stamp-ng); }
+    @keyframes vseal-in { from { transform: scale(2.2) rotate(-30deg); opacity: 0; } to { transform: rotate(-12deg); opacity: 1; } }
+    .alert { background: var(--note); color: var(--note-ink); padding: 10px 14px; margin: 0 0 12px; font-size: 14px; box-shadow: 0 6px 8px -6px rgba(0,0,0,.35); }
+    .res { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--rule); }
+    .r { position: relative; padding: 8px 10px; border-top: 1px solid var(--rule); background: #fff; }
+    .r:first-child { border-top: 0; }
+    .r.is-correct { background: var(--red-soft); }
+    .r-head { display: grid; grid-template-columns: 2.8em minmax(0, 1fr); gap: 8px; align-items: start; font-size: 14px; }
+    .r-head .key { font-family: var(--mincho); font-weight: 700; color: var(--rule-ink); }
+    .r.is-correct .r-head .key { color: var(--red); }
+    .r-bar { display: grid; grid-template-columns: minmax(0, 1fr) 5.8em; gap: 10px; align-items: center; margin-top: 6px; }
+    .track { display: block; height: 12px; background: var(--track); border-radius: 0 4px 4px 0; overflow: hidden; }
+    .fill { display: block; height: 100%; background: var(--red); border-radius: 0 4px 4px 0; transition: width .5s ease; }
+    .val { text-align: right; font-weight: 700; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .val small { font-weight: 400; color: var(--ink-soft); margin-left: 3px; }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; align-items: flex-start; }
+    .tags:empty { display: none; }
+    .tag { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.7; padding: 0 8px; }
+    .tag.ok { background: var(--red); color: #fff; }
+    .tag.habit { background: var(--note); color: var(--note-ink); box-shadow: 0 1px 2px rgba(0,0,0,.2); transform: rotate(-1deg); }
+    .tag.mine { background: var(--rule-soft); color: var(--rule-ink); border: 1px solid var(--rule); }
+    .explain { border: 1px solid var(--rule); padding: 10px 12px; margin-top: 4px; font-size: 15px; }
+    .point { font-family: var(--mincho); font-size: 14px; color: var(--rule-ink); font-weight: 700; margin: 0 0 6px; letter-spacing: .06em; }
+    .texts { display: grid; gap: 10px; margin: 0 0 14px; }
+    .texts div { background: var(--note); color: var(--note-ink); padding: 8px 12px; font-size: 15px; word-break: break-word; box-shadow: 0 6px 8px -6px rgba(0,0,0,.35); }
+    .texts div:nth-child(2n) { transform: rotate(.5deg); }
+    .texts div:nth-child(2n+1) { transform: rotate(-.4deg); }
+    .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0 0 14px; }
+    .stat { border: 1px solid var(--rule); padding: 10px 12px; }
+    .stat .v { font-size: 24px; font-weight: 700; line-height: 1.2; }
+    .stat .l { font-size: 12.5px; color: var(--ink-soft); line-height: 1.45; }
+    .stat.alert { background: var(--note); border-color: var(--note-deep); box-shadow: none; padding: 10px 12px; margin: 0; }
+    .stat.alert .v { color: var(--red); }
+    .stat.alert .l { color: var(--note-ink); }
+    section.block { margin-top: 20px; }
+    section.block h2 { font-family: var(--mincho); color: var(--rule-ink); font-size: 16px; letter-spacing: .1em; border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+    .fusen-panel { background: var(--note); color: var(--note-ink); padding: 10px 14px; box-shadow: 0 6px 8px -6px rgba(0,0,0,.35); }
+    .fusen-panel h2 { color: var(--note-ink); border-bottom-color: rgba(0,0,0,.2); }
+    ol.check { padding-left: 1.4em; margin: 0; }
+    ol.check li { margin-bottom: 6px; }
+    .wait { text-align: center; padding: 18px 0 6px; }
+    .dots { display: inline-flex; gap: 6px; margin-top: 8px; }
+    .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); opacity: .3; animation: blink 1.4s infinite; }
+    .dots i:nth-child(2) { animation-delay: .2s; }
+    .dots i:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 50% { opacity: 1; } }
+    footer { margin-top: 18px; font-size: 12px; color: var(--desk-soft); text-align: center; }
+    @media (max-width: 420px) {
+      .card { padding: 12px 11px 16px; }
+      .doc-title { font-size: 18px; letter-spacing: .16em; }
+      .seg label { font-size: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fill { transition: none; }
+      .dots i, .vseal { animation: none; opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2"/></filter>
+  </svg>
+  <div class="wrap">
+    <header class="top">
+      <span class="brand" id="brand">リアルタイム回答</span>
+      <span class="conn" id="conn" role="status">接続しています…</span>
+    </header>
+    <main class="card" id="app" aria-live="polite">
+      <div class="wait"><p>接続しています…</p></div>
+    </main>
+    <footer>名前は送信しません。回答は匿名で集計され、講師のPCの中だけで扱います。</footer>
+  </div>
+
+  <script>
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const CONF = [
+    { v: 1, label: "鉛筆", sub: "自信なし" },
+    { v: 2, label: "認印", sub: "たぶん" },
+    { v: 3, label: "実印", sub: "確実" }
+  ];
+  const QUIZ = new Set(["single", "multi", "order"]);
+  const HINT = { multi: "当てはまるものをすべて選ぶ", "poll-multi": "当てはまるものをすべて選ぶ", order: "選択肢を、行う順番にタップ", text: "自由に記入" };
+  const LS_REC = "liveQuiz.join.rec.v1";
+
+  function rid(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, x => "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 56]).join(""); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>"); }
+  function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+  function readJSON(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境でも動く */ } }
+
+  // この端末を区別するための記号（名前ではない）。再読み込みしても同じ人として扱うために保存する
+  const PID = (() => {
+    const ok = s => /^[A-Za-z0-9_-]{8,40}$/.test(s || "");
+    let id = null;
+    try { id = localStorage.getItem("liveQuiz.pid"); } catch (e) { /* 使えない環境 */ }
+    if (!ok(id)) { const m = document.cookie.match(/(?:^|;\s*)lq_pid=([A-Za-z0-9_-]+)/); if (m && ok(m[1])) id = m[1]; }
+    if (!ok(id)) id = rid(20);
+    try { localStorage.setItem("liveQuiz.pid", id); } catch (e) { /* 使えない環境 */ }
+    try { document.cookie = `lq_pid=${id}; max-age=43200; path=/; samesite=lax`; } catch (e) { /* 使えない環境 */ }
+    return id;
+  })();
+  const SHORT = PID.slice(0, 8);
+
+  let ST = null, V = -1, BOOT = "", fails = 0, polling = false, pollTimer = null;
+  let REC = null;          // この端末で送った回答と、発表された正解
+  let draft = null;        // 選んでいる途中の答え
+  let sendState = "";      // "", "sending", "sent", "error", "late"
+  let viewKey = "";
+
+  function loadRec(sid) {
+    const r = readJSON(LS_REC);
+    return r && r.sid === sid ? r : { sid, answers: {}, keys: {}, titles: {} };
+  }
+  function saveRec() { if (REC) writeJSON(LS_REC, REC); }
+
+  /* ---------- 通信 ---------- */
+  async function getJSON(url, opts) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await fetch(url, Object.assign({ cache: "no-store", signal: ctl.signal }, opts || {}));
+      if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  async function poll() {
+    if (polling) return;
+    polling = true; clearTimeout(pollTimer);
+    let delay = document.hidden ? 5000 : 1500;
+    try {
+      const r = await getJSON(`/api/state?pid=${PID}&v=${V}&b=${encodeURIComponent(BOOT)}`);
+      fails = 0; setConn(true);
+      if (!r.same) { V = r.v; BOOT = r.boot; ST = r.state; onState(); }
+    } catch (e) {
+      fails++; if (fails >= 2) setConn(false);
+      delay = 3000;
+    } finally {
+      polling = false;
+      pollTimer = setTimeout(poll, delay);
+    }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  function setConn(ok) {
+    const c = $("conn");
+    c.classList.toggle("bad", !ok);
+    c.textContent = ok ? "接続中" : "接続できません（再試行中）";
+  }
+
+  /* ---------- 状態の反映 ---------- */
+  function onState() {
+    if (!ST || ST.app !== "live-quiz") { render(); return; }
+    if (!REC || REC.sid !== ST.sid) { REC = loadRec(ST.sid); draft = null; sendState = ""; }
+    if (ST.q && ST.q.title) REC.titles[ST.q.id] = { label: ST.q.label, title: ST.q.title };
+    if (ST.rev && ST.q) REC.keys[ST.q.id] = { kind: ST.rev.kind, correct: ST.rev.correct, answer: ST.rev.answer, alt: ST.rev.alt };
+    if (ST.sum && ST.sum.key) {
+      Object.assign(REC.keys, ST.sum.key);
+      (ST.sum.per || []).forEach(p => { REC.titles[p.id] = { label: p.label, title: p.title }; });
+    }
+    saveRec();
+    $("brand").textContent = ST.title || "リアルタイム回答";
+    document.documentElement.dataset.palette = ["green", "blue", "calm"].includes(ST.palette) ? ST.palette : "green";
+    render();
+  }
+  function counted() { return !!(ST && ST.got && ST.got.includes(SHORT)); }
+  function judgeKey(key, c) {
+    if (!key || c == null) return null;
+    if (key.kind === "single") return (key.correct || []).includes(c);
+    if (key.kind === "multi") return Array.isArray(c) && c.slice().sort().join(",") === (key.correct || []).slice().sort().join(",");
+    if (key.kind === "order") { const s = (c || []).join(","); return s === (key.answer || []).join(",") || (!!key.alt && s === key.alt.join(",")); }
+    return null;
+  }
+  function answerText(q, c) {
+    if (c == null) return "";
+    if (Array.isArray(c)) return q && q.kind === "order" ? c.join(" → ") : c.map(k => "案" + k).join("・");
+    return "案" + c;
+  }
+  function render() {
+    const app = $("app");
+    if (!ST) {
+      viewKey = "none";
+      app.innerHTML = `<div class="wait"><div class="doc-head"><h1 class="doc-title">準備中</h1><span class="qnum">受付前</span></div><p>講師の画面の準備を待っています。このページを開いたままお待ちください。</p><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div></div>`;
+      return;
+    }
+    const key = `${ST.sid}|${ST.idx}|${ST.phase}|${ST.q ? ST.q.id : ""}`;
+    if (key !== viewKey) {
+      viewKey = key;
+      if (ST.phase === "open") { draft = null; sendState = ""; }
+      if (ST.phase === "lobby") renderLobby(app);
+      else if (ST.phase === "open" && ST.q) renderForm(app, ST.q);
+      else if ((ST.phase === "closed" || ST.phase === "revealed") && ST.q) renderResult(app, ST.q);
+      else if (ST.phase === "summary" || ST.phase === "end") renderSummary(app);
+      else app.innerHTML = `<div class="wait"><p>次の案件を待っています</p></div>`;
+      window.scrollTo({ top: 0 });
+    } else {
+      updateReceipt();
+      if ((ST.phase === "closed" || ST.phase === "revealed") && ST.q) renderResult(app, ST.q, true);
+      if (ST.phase === "open" && ST.q) updateLiveBars(ST.q);
+    }
+  }
+
+  function renderLobby(app) {
+    app.innerHTML = `
+      <div class="doc-head"><h1 class="doc-title">参加のご案内</h1><span class="qnum">受付前</span></div>
+      ${ST.title ? `<p class="lead">${esc(ST.title)}</p>` : ""}
+      <p>まもなく始まります。講師が案件を回すと、この画面に自動で表示されます。</p>
+      <ul class="plain small">
+        <li>名前の入力はありません。回答は匿名で集計されます。</li>
+        <li>自信の度合いを尋ねる問いでは、押す印鑑で選びます（実印＝確実、認印＝たぶん、鉛筆＝自信なし）。</li>
+        <li>締め切るまでは、選び直して差し替えられます。</li>
+        <li>この画面は開いたままにしてください。</li>
+      </ul>
+      <div class="wait"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div></div>`;
+  }
+  /* ---------- 回答フォーム ---------- */
+  function headHTML(q, extra, withHint) {
+    const title = QUIZ.has(q.kind) ? "回答票" : q.kind === "text" ? "意見票" : "意向票";
+    const hint = withHint && HINT[q.kind] ? `<span class="hint">（${HINT[q.kind]}）</span>` : "";
+    return `<div class="doc-head"><h1 class="doc-title">${title}</h1><span class="qnum">${esc(q.label)}${q.no ? `<span class="of">${q.no} / ${ST.count}</span>` : ""}${extra ? `<span class="of">${extra}</span>` : ""}</span></div>
+      <table class="form meta">
+        ${q.title ? `<tr><th>件名</th><td class="qtitle">${esc(q.title)}</td></tr>` : ""}
+        ${q.situation ? `<tr><th>経緯</th><td>${md(q.situation)}</td></tr>` : ""}
+        <tr><th>伺い</th><td class="ask">${md(q.question)}${hint}</td></tr>
+      </table>`;
+  }
+  function newDraft(q) {
+    const prev = REC && REC.answers[q.id];
+    if (prev) return { c: Array.isArray(prev.c) ? prev.c.slice() : prev.c, f: prev.f, x: prev.x || "" };
+    return { c: q.kind === "multi" || q.kind === "poll-multi" || q.kind === "order" ? [] : null, f: null, x: "" };
+  }
+  function ready(q) {
+    if (!draft) return false;
+    if (q.conf && draft.f == null) return false;
+    if (q.kind === "single" || q.kind === "poll") return draft.c != null;
+    if (q.kind === "multi" || q.kind === "poll-multi") return draft.c.length > 0;
+    if (q.kind === "order") return draft.c.length === q.options.length;
+    if (q.kind === "text") return draft.x.trim().length > 0;
+    return false;
+  }
+  function sameAsSent(q) {
+    const s = REC && REC.answers[q.id];
+    if (!s || !draft) return false;
+    const norm = v => Array.isArray(v) ? (q.kind === "order" ? v.join(",") : v.slice().sort().join(",")) : String(v == null ? "" : v);
+    return norm(s.c) === norm(draft.c) && (s.f || null) === (draft.f || null) && (s.x || "") === draft.x.trim();
+  }
+  function renderForm(app, q) {
+    if (!draft) draft = newDraft(q);
+    if (REC && REC.answers[q.id] && !sendState) sendState = "sent";
+    let field = "";
+    if (q.kind === "text") {
+      field = `<fieldset><legend class="sr">回答の記入欄</legend>
+        <textarea id="txt" maxlength="${q.maxLength || 140}" aria-label="回答の記入欄" placeholder="ここに書いてください">${esc(draft.x)}</textarea>
+        <div class="counter"><span id="cnt">${draft.x.length}</span> / ${q.maxLength || 140}字</div></fieldset>`;
+    } else {
+      const multi = q.kind === "multi" || q.kind === "poll-multi";
+      const order = q.kind === "order";
+      const seq = order ? `<div class="order-seq" aria-live="polite">${draft.c.length
+        ? draft.c.map((k, n) => `${n ? '<span class="arrow">→</span>' : ""}<span class="chip">${esc(k)}</span>`).join("") + '<button class="btn ghost" type="button" id="resetOrder" style="margin-left:auto">やり直す</button>'
+        : '<span class="muted small">まだ選んでいません</span>'}</div>` : "";
+      field = `${seq}<fieldset><legend class="sr">選択肢</legend><div class="opts">${q.options.map((o, i) => {
+        const sel = multi || order ? draft.c.includes(o.key) : draft.c === o.key;
+        const type = multi || order ? "checkbox" : "radio";
+        const num = order && sel ? `<br><span class="order-num">${draft.c.indexOf(o.key) + 1}番目</span>` : "";
+        return `<label class="opt ${sel ? "selected" : ""}"><input type="${type}" name="opt" value="${esc(o.key)}" data-i="${i}" ${sel ? "checked" : ""}><span class="key">${order ? "" : "案"}${esc(o.key)}</span><span class="otext">${md(o.text)}${num}</span></label>`;
+      }).join("")}</div></fieldset>`;
+    }
+    const conf = q.conf ? `<fieldset class="conf"><legend class="conf-legend">押す印鑑（この答えへの自信）</legend><div class="seg">${CONF.map(c =>
+      `<label class="${draft.f === c.v ? "selected" : ""}"><input type="radio" name="conf" value="${c.v}" ${draft.f === c.v ? "checked" : ""}><i class="seal f${c.v}"></i>${c.label}<small>${c.sub}</small></label>`).join("")}</div></fieldset>` : "";
+    app.innerHTML = `${headHTML(q, "", true)}
+      <form id="form" novalidate>
+        ${field}
+        ${conf}
+        <div class="submit-row">
+          <button class="btn" type="submit" id="sendBtn">押印して提出</button>
+          <p class="receipt" id="receipt" aria-live="polite"></p>
+        </div>
+      </form>
+      <div id="liveBars"></div>`;
+    bindForm(q);
+    updateReceipt();
+    if (ST.res) updateLiveBars(q);
+  }
+  function rerenderForm(q, focusSel) {
+    const y = window.scrollY;
+    renderForm($("app"), q);
+    const el = focusSel && document.querySelector(focusSel);
+    if (el) el.focus({ preventScroll: true });
+    window.scrollTo({ top: y });
+  }
+  function bindForm(q) {
+    document.querySelectorAll('input[name="opt"]').forEach(inp => inp.addEventListener("change", (e) => {
+      const o = q.options[+e.target.dataset.i];
+      if (q.kind === "single" || q.kind === "poll") draft.c = o.key;
+      else if (q.kind === "order") { if (!draft.c.includes(o.key)) draft.c = draft.c.concat(o.key); }
+      else draft.c = e.target.checked ? draft.c.concat(o.key) : draft.c.filter(k => k !== o.key);
+      rerenderForm(q, `input[name="opt"][data-i="${e.target.dataset.i}"]`);
+    }));
+    document.querySelectorAll('input[name="conf"]').forEach(inp => inp.addEventListener("change", (e) => {
+      draft.f = +e.target.value;
+      rerenderForm(q, `input[name="conf"][value="${e.target.value}"]`);
+    }));
+    const rs = $("resetOrder");
+    if (rs) rs.onclick = () => { draft.c = []; rerenderForm(q); };
+    const txt = $("txt");
+    if (txt) txt.addEventListener("input", () => { draft.x = txt.value; $("cnt").textContent = txt.value.length; updateReceipt(); });
+    $("form").addEventListener("submit", (e) => { e.preventDefault(); send(q); });
+  }
+  async function send(q) {
+    if (!ready(q) || sendState === "sending") return;
+    sendState = "sending"; updateReceipt();
+    const body = { sid: ST.sid, qid: q.id, c: q.kind === "text" ? null : draft.c, f: q.conf ? draft.f : null, x: q.kind === "text" ? draft.x.trim() : null };
+    try {
+      await getJSON(`/api/answer?pid=${PID}`, { method: "POST", headers: { "Content-Type": "application/json", "X-LQ": "1" }, body: JSON.stringify(body) });
+      REC.answers[q.id] = { c: body.c, f: body.f, x: body.x, at: Date.now() };
+      saveRec();
+      sendState = "sent";
+      setTimeout(poll, 400);
+    } catch (e) {
+      sendState = e.status === 429 ? "busy" : "error";
+    }
+    updateReceipt();
+  }
+  function updateReceipt() {
+    const r = $("receipt"), b = $("sendBtn");
+    if (!r || !b || !ST || !ST.q) return;
+    const q = ST.q;
+    const isReady = ready(q), same = sameAsSent(q);
+    const sent = REC && REC.answers[q.id];
+    let msg = "", cls = "";
+    if (sendState === "sending") msg = "提出しています…";
+    else if (sendState === "error") { msg = "提出できませんでした。通信状態を確かめて、もう一度押してください。"; cls = "bad"; }
+    else if (sendState === "busy") { msg = "短い間に提出が続いたため受け付けませんでした。少し待ってから、もう一度押してください。"; cls = "bad"; }
+    else if (sent && same && counted()) { msg = "✓ 決裁箱に届きました。締切までは差し替えできます。"; cls = "ok"; }
+    else if (sent && same) msg = "提出しました。決裁箱に届くのを待っています…";
+    else if (sent) msg = "差し替えた内容は、まだ提出していません。";
+    else if (!isReady) msg = q.conf && draft && draft.f == null && (Array.isArray(draft.c) ? draft.c.length : draft.c != null) ? "押す印鑑（自信の度合い）も選んでください。" : "";
+    r.textContent = msg;
+    r.className = "receipt " + cls;
+    b.disabled = !isReady || sendState === "sending" || (sent && same && sendState !== "error" && sendState !== "busy");
+    b.textContent = sent && !same ? "差し替えて提出" : sent ? "提出済み" : "押印して提出";
+  }
+  /* ---------- 結果の表示 ---------- */
+  function barsHTML(q, res, opts) {
+    if (!res) return "";
+    if (q.kind === "text") {
+      const list = res.texts || [];
+      return list.length ? `<div class="texts">${list.map(t => `<div>${esc(t.x)}</div>`).join("")}</div>` : '<p class="muted">貼り出された付箋はありません。</p>';
+    }
+    if (q.kind === "order") {
+      const list = res.orders || [];
+      if (!list.length) return '<p class="muted">回答はありませんでした。</p>';
+      return `<p class="small muted" style="margin-bottom:6px">選ばれた順番（多い順）</p><ol class="res">${list.map(o => {
+        const ok = opts.rev && judgeKey(opts.rev, o.seq);
+        const mine = opts.mine && o.seq.join(",") === opts.mine.join(",");
+        return `<li class="r ${ok ? "is-correct" : ""}"><div class="r-head"><span class="key">${ok ? "正" : "・"}</span><span>${esc(o.seq.join(" → "))}</span></div>
+          <div class="r-bar"><span class="track"><span class="fill" style="width:${pct(o.n, res.n)}%"></span></span><span class="val">${o.n}<small>名</small><small>${pct(o.n, res.n)}%</small></span></div>
+          <div class="tags">${ok ? '<span class="tag ok">正しい順番</span>' : ""}${mine ? '<span class="tag mine">あなた</span>' : ""}</div></li>`;
+      }).join("")}</ol>`;
+    }
+    const counts = res.counts || {};
+    const mine = opts.mine == null ? [] : (Array.isArray(opts.mine) ? opts.mine : [opts.mine]);
+    return `<ol class="res">${q.options.map(o => {
+      const n = counts[o.key] || 0;
+      const ok = opts.rev && (opts.rev.correct || []).includes(o.key);
+      const habit = opts.rev && opts.rev.habits && opts.rev.habits[o.key];
+      return `<li class="r ${ok ? "is-correct" : ""}" data-key="${esc(o.key)}">
+        <div class="r-head"><span class="key">案${esc(o.key)}</span><span>${md(o.text)}</span></div>
+        <div class="r-bar"><span class="track"><span class="fill" style="width:${pct(n, res.total)}%"></span></span><span class="val">${n}<small>名</small><small>${pct(n, res.total)}%</small></span></div>
+        <div class="tags">${ok ? `<span class="tag ok">${q.kind === "multi" ? "選ぶべき案" : "正解"}</span>` : ""}${habit ? `<span class="tag habit">差戻：${esc(habit)}</span>` : ""}${mine.includes(o.key) ? '<span class="tag mine">あなたの選択</span>' : ""}</div>
+      </li>`;
+    }).join("")}</ol>`;
+  }
+  function updateLiveBars(q) {
+    const box = $("liveBars");
+    if (!box) return;
+    box.innerHTML = ST.res ? `<section class="block"><h2>途中経過</h2>${barsHTML(q, ST.res, {})}</section>` : "";
+  }
+  let lastResultHTML = "";
+
+  function renderResult(app, q, partial) {
+    const mineRec = REC && REC.answers[q.id];
+    const isCounted = counted();
+    const mine = mineRec && isCounted ? mineRec.c : null;
+    const rev = ST.phase === "revealed" ? ST.rev : null;
+    let mineHTML;
+    if (!mineRec) mineHTML = `<div class="mine">この案件には回答していません。</div>`;
+    else if (!isCounted) mineHTML = `<div class="mine">あなたの回答は、締切に間に合わなかったため集計に含まれていません。</div>`;
+    else if (q.kind === "text") mineHTML = `<div class="mine">あなたの記入：${esc(mineRec.x)}</div>`;
+    else {
+      const conf = mineRec.f ? `（${CONF[mineRec.f - 1].label}・${CONF[mineRec.f - 1].sub}）` : "";
+      mineHTML = `<div class="mine">あなたの回答：<strong>${esc(answerText(q, mineRec.c))}</strong>${conf}</div>`;
+    }
+    let verdict = "";
+    if (rev && mineRec && isCounted && QUIZ.has(q.kind)) {
+      const ok = judgeKey(rev, mineRec.c);
+      const detail = `あなた：${esc(answerText(q, mineRec.c))}${mineRec.f ? `・${CONF[mineRec.f - 1].label}（${CONF[mineRec.f - 1].sub}）` : ""}`;
+      verdict = `<div class="verdict ${ok ? "ok" : "ng"}"><span class="vseal" aria-hidden="true">${ok ? "正解" : "差戻"}</span><span>${ok ? "正解です" : "不正解です"}<small>${detail}</small></span></div>
+        ${!ok && mineRec.f === 3 ? '<div class="alert">実印（確実）で押したのに差戻しです。どこで判断がずれたかを、所見で確かめましょう。</div>' : ""}`;
+    }
+    const html = `${headHTML(q, ST.phase === "revealed" ? "正解発表" : "締め切りました", false)}
+      ${verdict}${verdict ? "" : mineHTML}
+      ${rev && q.kind === "order" && rev.note ? `<p><strong>正しい順番：</strong>${md(rev.note)}</p>` : ""}
+      ${barsHTML(q, ST.res, { rev, mine })}
+      ${ST.note ? `<div class="explain"><p class="point">補足</p><p style="margin:0">${md(ST.note)}</p></div>` : ""}
+      ${rev ? `<div class="explain"><p class="point">所見${rev.title ? `：${esc(rev.title)}` : ""}</p><p style="margin:0">${md(rev.explanation || "")}</p></div>` : ""}
+      ${!rev && QUIZ.has(q.kind) ? '<p class="muted small">正解は、このあと講師の画面で決裁（発表）します。</p>' : ""}`;
+    if (partial && lastResultHTML === html) return;
+    lastResultHTML = html;
+    app.innerHTML = html;
+  }
+  function renderSummary(app) {
+    const sum = ST.sum;
+    let personal = "";
+    if (sum && sum.per && sum.per.length) {
+      let answered = 0, ok = 0, sure = 0;
+      const over = [];
+      sum.per.forEach(p => {
+        const a = REC.answers[p.id];
+        if (!a) return;
+        answered++;
+        const r = judgeKey(sum.key[p.id], a.c);
+        if (r) ok++;
+        if (a.f === 3) { sure++; if (!r) over.push(p); }
+      });
+      personal = answered ? `
+        <section class="block"><h2>あなたの結果</h2>
+          <div class="stat-row">
+            <div class="stat"><div class="v">${ok} / ${answered}</div><div class="l">正解した案件（回答した${answered}件中）</div></div>
+            ${sum.anyConf ? `<div class="stat"><div class="v">${sure}件</div><div class="l">実印（確実）で押した案件</div></div>
+            <div class="stat ${over.length ? "alert" : ""}"><div class="v">${over.length}件</div><div class="l">実印で押して差戻し</div></div>` : ""}
+          </div>
+          ${over.length ? `<p class="small" style="margin-bottom:4px"><strong>実印で押して差戻しになった案件</strong></p><ul class="plain small">${over.map(p => `<li>${esc(p.label)}　${esc(p.title)}</li>`).join("")}</ul>` : ""}
+          <p class="small muted">この結果は、この端末に残っている回答から計算しています。講師の画面には表示されません。</p>
+        </section>` : '<p class="muted">この端末から回答した記録はありません。</p>';
+    }
+    const group = sum && sum.n ? `
+      <section class="block"><h2>全体の結果</h2>
+        <div class="stat-row">
+          <div class="stat"><div class="v">${pct(sum.ok, sum.n)}%</div><div class="l">全体の正解率（${sum.people}名が回答）</div></div>
+          ${sum.anyConf ? `<div class="stat"><div class="v">${sum.byConf[2].n ? pct(sum.byConf[2].ok, sum.byConf[2].n) + "%" : "—"}</div><div class="l">実印（確実）の正解率</div></div>
+          <div class="stat"><div class="v">${sum.over}件</div><div class="l">実印で押して差戻し</div></div>` : ""}
+        </div>
+      </section>` : "";
+    const check = sum && sum.checklist && sum.checklist.length ? `<section class="block fusen-panel"><h2>提出前の確認事項</h2><ol class="check">${sum.checklist.map(c => `<li>${md(c)}</li>`).join("")}</ol></section>` : "";
+    const end = ST.phase === "end";
+    app.innerHTML = `
+      <div class="doc-head"><h1 class="doc-title">${end ? "完結" : "取りまとめ"}</h1><span class="qnum">${end ? "本件、完結しました" : "途中の取りまとめ"}</span></div>
+      <p>${end ? "本件、完結しました。ご参加ありがとうございました。この画面は閉じてかまいません。" : "講師の画面で、全体の結果を一緒に確認しましょう。"}</p>
+      ${personal}${group}${check}`;
+  }
+
+  poll();
+  </script>
+</body>
+</html>

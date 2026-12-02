@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>リアルタイム回答 講師画面</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --desk: #2F5A4A;        /* デスクマット */
+      --desk-ink: #F1F5F2;
+      --desk-soft: #BCD5C7;
+      --paper: #FFFFFF;
+      --ink: #1C1D1F;
+      --ink-soft: #565B61;
+      --rule: #3F8361;        /* 罫線・見出し */
+      --rule-ink: #2A6346;
+      --rule-soft: #E7F2EB;
+      --red: #D2252B;         /* 朱肉 */
+      --red-soft: #FDEEEE;
+      --note: #FFE36E;        /* 付箋 */
+      --note-ink: #574200;
+      --note-deep: #D9A900;
+      --blue: #2A55A5;
+      --pencil: #8E9297;
+      --c1: #BEC2C7;          /* 鉛筆（自信なし） */
+      --c2: #EE8C8F;          /* 認印（たぶん） */
+      --c3: #D2252B;          /* 実印（確実） */
+      --ok: #3F8361;
+      --ng: #CDD0D4;
+      --over: #D2252B;
+      --track: #EEF1EF;
+      --mincho: "BIZ UDPMincho", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", serif;
+      --gothic: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    }
+    :root[data-palette="blue"] {
+      --desk: #233A5E; --desk-soft: #BACAE3;
+      --rule: #3566B3; --rule-ink: #244C8F; --rule-soft: #EAF0FA; --ok: #3566B3;
+    }
+    :root[data-palette="calm"] {
+      --desk: #575C62; --desk-soft: #D3D6DA;
+      --rule: #3566B3; --rule-ink: #244C8F; --rule-soft: #EAF0FA; --ok: #3566B3;
+      --note: #CFE2FF; --note-ink: #1F3E73; --note-deep: #4C7BC4;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { font-size: clamp(15px, 1.25vw, 26px); -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; color: var(--ink); font-family: var(--gothic); line-height: 1.6;
+      background: radial-gradient(ellipse 80% 70% at 50% 45%, rgba(255,255,255,.07), transparent 70%), var(--desk);
+    }
+    button, select, input { font: inherit; color: inherit; }
+    .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; height: 100dvh; }
+
+    /* ---- 机の上（上の帯） ---- */
+    .topbar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .45rem 1.25rem; color: var(--desk-ink); }
+    .tb-left { display: flex; align-items: center; gap: .9rem; min-width: 0; flex: 1; }
+    .brand { font-family: var(--mincho); font-weight: 700; font-size: 1rem; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prog { font-size: .85rem; color: var(--desk-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .phase { font-size: .8rem; font-weight: 700; white-space: nowrap; padding: .1rem .7rem; border-radius: .2rem; background: var(--paper); color: var(--ink); border-left: .32rem solid var(--desk-soft); }
+    .phase.open { border-left-color: var(--note-deep); }
+    .phase.closed { border-left-color: var(--rule); }
+    .phase.revealed { border-left-color: var(--red); }
+    .tb-right { display: flex; align-items: center; gap: .9rem; }
+    .kessai { display: grid; grid-template-columns: repeat(3, 3.1rem); background: var(--paper); border: 1.5px solid var(--rule); color: var(--ink); }
+    .kessai > div { border-left: 1px solid var(--rule); text-align: center; }
+    .kessai > div:first-child { border-left: 0; }
+    .kessai span { display: block; font-size: .6rem; line-height: 1.6; background: var(--rule-soft); color: var(--rule-ink); border-bottom: 1px solid var(--rule); font-family: var(--mincho); font-weight: 700; letter-spacing: .1em; }
+    .kessai em { display: grid; place-items: center; height: 2.3rem; font-style: normal; }
+    .mini { width: 1.85rem; height: 1.85rem; border: .15rem solid var(--red); border-radius: 50%; color: var(--red); display: grid; place-items: center; font-family: var(--mincho); font-weight: 700; font-size: .78rem; font-style: normal; transform: rotate(-12deg); filter: url(#ink); animation: mini-in .35s cubic-bezier(.3,0,.2,1.4) both; }
+    .mini.na { border-color: transparent; color: var(--pencil); filter: none; transform: none; animation: none; }
+    @keyframes mini-in { from { transform: scale(2) rotate(-30deg); opacity: 0; } to { transform: rotate(-12deg); opacity: 1; } }
+    .kpi { display: flex; align-items: baseline; gap: .3rem; white-space: nowrap; }
+    .kpi-v { font-size: 1.25rem; font-weight: 700; }
+    .kpi-l { font-size: .78rem; color: var(--desk-soft); }
+    .btn {
+      font-weight: 700; font-size: .85rem; line-height: 1.3; border-radius: .25rem; padding: .45rem .9rem; cursor: pointer;
+      border: 1.5px solid var(--rule); background: var(--paper); color: var(--ink); transition: background .15s ease;
+    }
+    .btn:hover { background: var(--rule-soft); }
+    .btn:focus-visible, .opt-manual button:focus-visible, .card-hide:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--note-deep); outline-offset: 2px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn.primary:hover { background: var(--red); filter: brightness(1.07); }
+    .btn.big { font-size: 1rem; padding: .6rem 1.3rem; }
+
+    /* ---- 机の上（下の帯） ---- */
+    .controls { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .5rem 1.25rem; color: var(--desk-ink); }
+    .controls .grow { flex: 1; }
+    .toggle { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; color: var(--desk-soft); cursor: pointer; white-space: nowrap; }
+    .toggle input { width: 1.05em; height: 1.05em; accent-color: var(--note-deep); }
+    .join-mini { font-size: .8rem; color: var(--desk-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .join-mini strong { color: var(--desk-ink); }
+    .conn { font-size: .78rem; white-space: nowrap; color: #A6E3BD; }
+    .conn::before { content: "● "; }
+    .conn.bad { color: #FFB8AC; font-weight: 700; }
+
+    /* ---- 書類 ---- */
+    .stage { overflow: auto; padding: .15rem 1.25rem .55rem; }
+    .sheet { position: relative; max-width: 100rem; margin: 0 auto; background: var(--paper); color: var(--ink); border-radius: 2px; box-shadow: 0 1px 0 rgba(0,0,0,.18), 0 14px 34px rgba(0,0,0,.28); padding: .85rem 1.3rem 1.1rem; }
+    .doc-head { display: flex; align-items: flex-end; gap: 1rem; border-bottom: 3px double var(--rule); padding-bottom: .45rem; margin-bottom: .7rem; }
+    .doc-no { font-size: .72rem; line-height: 1.5; color: var(--ink-soft); border: 1px solid var(--rule); padding: .15rem .55rem; white-space: nowrap; }
+    .doc-title { flex: 1; text-align: center; font-family: var(--mincho); font-weight: 700; font-size: 1.45rem; letter-spacing: .32em; margin: 0; padding-right: 6rem; }
+    p { margin: 0 0 .6rem; }
+    .muted { color: var(--ink-soft); }
+    .small { font-size: .82rem; }
+    .lbl { font-family: var(--mincho); font-weight: 700; font-size: .85rem; letter-spacing: .14em; color: var(--rule-ink); margin: 0 0 .3rem; }
+    table.form { width: 100%; border-collapse: collapse; }
+    table.form th, table.form td { border: 1px solid var(--rule); padding: .32rem .6rem; text-align: left; vertical-align: middle; }
+    table.form th { width: 5.2rem; background: var(--rule-soft); color: var(--rule-ink); font-family: var(--mincho); font-weight: 700; font-size: .8rem; letter-spacing: .14em; white-space: nowrap; }
+    table.form td { font-size: .92rem; line-height: 1.55; }
+    table.meta td.ask { font-size: 1.15rem; font-weight: 700; }
+    .qtitle { font-weight: 700; }
+    .hint { font-size: .75rem; font-weight: 400; color: var(--ink-soft); margin-left: .4em; }
+    .qv.compact table.meta td { font-size: .82rem; }
+    .qv.compact table.meta td.ask { font-size: 1.05rem; }
+
+    /* 案ごとの行 */
+    table.plans { margin-top: .6rem; }
+    table.plans th.k { width: 3.6rem; text-align: center; font-size: 1rem; letter-spacing: 0; }
+    table.plans td.txt { width: 46%; font-size: 1rem; }
+    .qv.compact table.plans td.txt { font-size: .92rem; }
+    table.plans td.marks { position: relative; }
+    table.plans td.cnt { width: 6.4rem; text-align: right; white-space: nowrap; }
+    table.plans.hide-res td.marks, table.plans.hide-res td.cnt { display: none; }
+    table.plans.hide-res td.txt { width: auto; }
+    .val { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .val small { font-weight: 400; color: var(--ink-soft); margin-left: .2em; font-size: .72rem; }
+    tr.is-correct > th, tr.is-correct > td { background: var(--red-soft); }
+    tr.is-correct > th { color: var(--red); }
+    tr.is-wrong td.txt { color: var(--ink-soft); }
+    .opt-tags:empty { display: none; }
+    .fusen { display: inline-block; vertical-align: middle; margin: .1rem 0 0 .45rem; background: var(--note); color: var(--note-ink); font-size: .72rem; font-weight: 700; line-height: 1.6; padding: 0 .5rem; box-shadow: 0 2px 3px rgba(0,0,0,.18); transform: rotate(-1.5deg); }
+    .opt-manual { display: flex; align-items: center; gap: .4rem; font-size: .76rem; color: var(--ink-soft); margin-top: .25rem; }
+    .opt-manual button { width: 1.8rem; height: 1.55rem; border: 1.5px solid var(--rule); background: #fff; cursor: pointer; font-weight: 700; border-radius: .2rem; }
+
+    /* 印影（1印＝1名） */
+    .seals { display: flex; flex-wrap: wrap; gap: .22rem .26rem; align-items: center; min-height: 1.5rem; }
+    .seals.drop { animation: seals-in .5s ease-out both; }
+    @keyframes seals-in { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+    .seal { width: 1.35rem; height: 1.35rem; border-radius: 50%; display: inline-block; flex: none; }
+    .seal.f3, .seal.f0 { background: var(--red); filter: url(#ink); }
+    .seal.f2 { border: .14rem solid var(--red); filter: url(#ink); }
+    .seal.f1 { border: .12rem dashed var(--pencil); }
+    .seal.m { border-radius: .12rem; border: .14rem solid var(--blue); }
+    .bar { display: flex; gap: 2px; height: .9rem; background: var(--track); border-radius: 0 4px 4px 0; overflow: hidden; }
+    .bar i { display: block; height: 100%; }
+    .b1 { background: var(--c1); } .b2 { background: var(--c2); } .b3 { background: var(--c3); } .b0 { background: var(--red); } .bm { background: var(--blue); } .bh { background: var(--note-deep); }
+    .big-seal {
+      position: absolute; right: .5rem; top: 50%; width: 4.4rem; height: 4.4rem; margin-top: -2.2rem;
+      border: .26rem solid var(--red); border-radius: 50%; color: var(--red); display: grid; place-items: center;
+      transform: rotate(-14deg); filter: url(#ink); background: rgba(255,255,255,.3); pointer-events: none;
+      animation: hanko-slam .45s cubic-bezier(.3,0,.2,1.4) both;
+    }
+    .big-seal::before { content: ""; position: absolute; inset: .22rem; border: .07rem solid var(--red); border-radius: 50%; }
+    .big-seal b { font-family: var(--mincho); font-size: 1.3rem; line-height: 1; letter-spacing: .04em; }
+    .big-seal small { position: absolute; bottom: .7rem; font-size: .42rem; font-family: var(--gothic); }
+    @keyframes hanko-slam { 0% { transform: scale(2.6) rotate(-30deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1) rotate(-14deg); opacity: 1; } }
+    .legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .76rem; color: var(--ink-soft); margin: .45rem 0 0; }
+    .legend span { display: inline-flex; align-items: center; gap: .35em; }
+    .legend .seal { width: .85rem; height: .85rem; }
+    .legend i.k-ok, .legend i.k-ng, .legend i.k-over { width: .85rem; height: .85rem; border-radius: 2px; display: inline-block; flex: none; }
+
+    /* 受付中の状況 */
+    .status-line { display: flex; align-items: center; gap: 1rem; margin: .6rem 0 0; flex-wrap: wrap; }
+    .answered { font-size: 1rem; white-space: nowrap; }
+    .answered strong { font-size: 1.6rem; color: var(--rule-ink); }
+    .meter { flex: 1; min-width: 8rem; max-width: 22rem; height: .55rem; border-radius: 99px; background: var(--track); overflow: hidden; }
+    .meter > span { display: block; height: 100%; background: var(--rule); border-radius: 99px; transition: width .4s ease; }
+    .elapsed { font-size: .82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+    /* 並べ替え */
+    table.items th.k { width: 2.6rem; text-align: center; letter-spacing: 0; font-size: .95rem; }
+    .sec { font-family: var(--mincho); font-size: .95rem; margin: .7rem 0 .4rem; color: var(--rule-ink); }
+    .seqs { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); }
+    .seqs li { position: relative; display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr) 6.4rem; gap: .7rem; align-items: center; padding: .35rem .6rem; border-top: 1px solid var(--rule); }
+    .seqs li:first-child { border-top: 0; }
+    .seqs li.is-correct { background: var(--red-soft); }
+    .seq-text { font-weight: 700; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .seqs .val { text-align: right; }
+    .seqs .mini { position: absolute; right: 7rem; top: 50%; margin-top: -.92rem; }
+
+    /* 自由記述（付箋） */
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .9rem; padding: .4rem .2rem; }
+    .card { position: relative; background: var(--note); color: var(--note-ink); padding: .7rem 2.1rem .8rem .9rem; font-size: 1rem; line-height: 1.6; box-shadow: 0 8px 10px -8px rgba(0,0,0,.45); word-break: break-word; transform: rotate(-.8deg); }
+    .card:nth-child(3n+2) { transform: rotate(.7deg); }
+    .card:nth-child(3n) { transform: rotate(-.3deg); }
+    .card-hide { position: absolute; top: .35rem; right: .35rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); background: rgba(255,255,255,.6); color: var(--note-ink); cursor: pointer; line-height: 1; }
+    .empty { color: var(--ink-soft); font-size: 1rem; padding: .8rem 0 .2rem; }
+
+    /* 決裁（所見と集計） */
+    .foot { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: .8rem; margin-top: .7rem; align-items: start; }
+    .foot.solo { grid-template-columns: minmax(0, 1fr); }
+    .shoken { border: 1px solid var(--rule); padding: .5rem .8rem; font-size: .9rem; line-height: 1.65; }
+    .shoken p { margin: 0 0 .3rem; }
+    .shoken .point { font-weight: 700; color: var(--rule-ink); }
+    .answer-note { font-weight: 700; }
+    .side { border: 1px solid var(--rule); padding: .5rem .8rem; display: grid; gap: .1rem; align-content: start; }
+    .tile { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; padding: .18rem 0; border-bottom: 1px dashed var(--rule-soft); }
+    .tile:last-child { border-bottom: 0; }
+    .tile .l { font-size: .8rem; color: var(--ink-soft); }
+    .tile .v { font-size: 1.35rem; font-weight: 700; white-space: nowrap; }
+    .tile .v small { font-size: .72rem; color: var(--ink-soft); font-weight: 400; margin-left: .2em; }
+    .tile.alert { background: var(--note); margin: .1rem -.45rem; padding: .18rem .45rem; border-bottom: 0; }
+    .tile.alert .l { color: var(--note-ink); }
+    .tile.alert .v { color: var(--red); }
+
+    /* 待機（参加のご案内） */
+    .lobby-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.6rem; align-items: center; }
+    .set-title { font-family: var(--mincho); font-size: 1.5rem; line-height: 1.4; margin: 0 0 .3rem; }
+    .sub { color: var(--ink-soft); margin: 0 0 .7rem; }
+    .url-row { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin: .8rem 0; }
+    .url-big { font-size: 1.9rem; font-weight: 700; padding: .25rem .9rem; border: 2px solid var(--rule); font-variant-numeric: tabular-nums; word-break: break-all; }
+    .fusen-box { background: var(--note); color: var(--note-ink); padding: .55rem .85rem; font-size: .85rem; line-height: 1.65; box-shadow: 0 6px 8px -6px rgba(0,0,0,.35); transform: rotate(-.4deg); margin: .8rem 0; }
+    .count-big { font-size: 1.05rem; margin: .4rem 0 0; }
+    .count-big strong { font-size: 2.1rem; margin: 0 .2rem; color: var(--rule-ink); }
+    .lobby-qr { max-width: 24rem; justify-self: center; width: 100%; }
+    .attach { display: inline-block; font-family: var(--mincho); font-weight: 700; font-size: .78rem; letter-spacing: .1em; color: var(--rule-ink); background: var(--rule-soft); border: 1px solid var(--rule); border-bottom: 0; padding: .1rem .6rem; }
+    .qr { background: #fff; padding: .6rem; border: 1px solid var(--rule); line-height: 0; }
+    .qr svg { width: 100%; height: auto; display: block; }
+    .setup { margin-top: 1rem; padding-top: .7rem; border-top: 1px dashed var(--rule); display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; }
+    .setup label { font-family: var(--mincho); font-weight: 700; font-size: .85rem; color: var(--rule-ink); }
+    .setup select { font-size: .9rem; padding: .3rem .5rem; border: 1.5px solid var(--rule); background: #fff; max-width: 28rem; }
+    .warn-box { background: var(--note); color: var(--note-ink); padding: .55rem .85rem; font-size: .85rem; margin: .6rem 0; }
+
+    /* 取りまとめ */
+    .sum { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+    table.qtable th.k { width: 3.3rem; text-align: center; letter-spacing: 0; font-size: .8rem; }
+    table.qtable td { font-size: .8rem; padding: .16rem .5rem; }
+    table.qtable td.t { width: 42%; max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    table.qtable td.cnt { width: 3.6rem; text-align: right; font-weight: 700; font-size: .85rem; }
+    .stack { display: flex; gap: 2px; height: .75rem; border-radius: 0 4px 4px 0; overflow: hidden; background: var(--track); }
+    .stack i { display: block; height: 100%; min-width: 0; }
+    .k-ok { background: var(--ok); } .k-ng { background: var(--ng); } .k-over { background: var(--over); }
+    .sum-side { display: grid; gap: .8rem; align-content: start; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .5rem; }
+    .stat { border: 1px solid var(--rule); padding: .4rem .6rem; }
+    .stat .v { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+    .stat .v small { font-size: .78rem; font-weight: 400; color: var(--ink-soft); margin-left: .15em; }
+    .stat .l { font-size: .72rem; color: var(--ink-soft); line-height: 1.4; }
+    .stat.alert { background: var(--note); border-color: var(--note-deep); }
+    .stat.alert .v { color: var(--red); }
+    .stat.alert .l { color: var(--note-ink); }
+    .panel { border: 1px solid var(--rule); padding: .55rem .8rem; }
+    .hbars { display: grid; gap: .4rem; }
+    .hbar { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 6em; gap: .6rem; align-items: center; font-size: .82rem; }
+    .hbar > span:first-child { display: inline-flex; align-items: center; gap: .35em; }
+    .hbar .seal { width: .85rem; height: .85rem; }
+    .hbar .tr { height: .75rem; background: var(--track); border-radius: 0 4px 4px 0; overflow: hidden; }
+    .hbar .tr i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+    .hbar .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .hbar .n small { font-weight: 400; color: var(--ink-soft); }
+    .toplist { margin: 0; padding-left: 1.2em; font-size: .85rem; }
+    .toplist li { margin-bottom: .2rem; }
+    table.data { border-collapse: collapse; width: 100%; font-size: .82rem; margin-top: .5rem; }
+    table.data th, table.data td { border-bottom: 1px solid var(--rule-soft); padding: .25rem .4rem; text-align: left; }
+    table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    details.table-view { margin-top: .5rem; font-size: .82rem; }
+    details.table-view summary { cursor: pointer; color: var(--ink-soft); }
+
+    /* 完結 */
+    .end-body { max-width: 50rem; margin: .4rem auto; text-align: center; }
+    .big-seal.static { position: relative; right: auto; top: auto; margin: .3rem auto 1rem; display: grid; }
+    .fusen-panel { text-align: left; background: var(--note); color: var(--note-ink); padding: .7rem 1rem; margin: 1rem auto; box-shadow: 0 8px 10px -8px rgba(0,0,0,.4); }
+    .fusen-panel .lbl { color: var(--note-ink); }
+    .checklist { margin: 0; padding-left: 1.4em; font-size: .95rem; }
+    .checklist li { margin-bottom: .3rem; }
+    .end .row { display: flex; gap: .8rem; justify-content: center; flex-wrap: wrap; margin-top: 1.2rem; }
+
+    /* ダイアログ */
+    dialog { border: 1.5px solid var(--rule); border-radius: 2px; background: var(--paper); color: var(--ink); padding: 1.1rem 1.4rem; box-shadow: 0 20px 60px rgba(0,0,0,.35); max-width: min(92vw, 48rem); }
+    dialog::backdrop { background: rgba(10, 20, 16, .6); }
+    #dlgJoin { max-width: min(94vw, 60rem); }
+    .join-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+    .join-wrap .qr { max-width: 30rem; }
+    .dlg-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .6rem; border-bottom: 3px double var(--rule); padding-bottom: .4rem; }
+    .dlg-head h2 { margin: 0; font-family: var(--mincho); font-size: 1.2rem; letter-spacing: .15em; }
+    .steps { margin: .6rem 0; padding-left: 1.3em; font-size: 1.05rem; }
+    .menu-sec { border-top: 1px solid var(--rule-soft); padding: .7rem 0; }
+    .menu-sec:first-of-type { border-top: 0; }
+    .menu-sec h3 { font-family: var(--mincho); font-size: .85rem; margin: 0 0 .45rem; color: var(--rule-ink); letter-spacing: .1em; }
+    .menu-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    .menu-row select, .menu-row input[type="text"] { font-size: .9rem; padding: .3rem .5rem; border: 1.5px solid var(--rule); background: #fff; min-width: 14rem; }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; font-size: .85rem; margin: 0; }
+    .keys dt { font-weight: 700; }
+    .keys dd { margin: 0; color: var(--ink-soft); }
+    kbd { font-family: inherit; font-size: .8em; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: .2rem; padding: 0 .35em; background: var(--rule-soft); }
+    .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 20, 16, .7); z-index: 50; padding: 16px; }
+    .overlay .box { background: var(--paper); border: 1.5px solid var(--rule); padding: 1.4rem; max-width: 34rem; }
+    .overlay h2 { font-family: var(--mincho); font-size: 1.2rem; margin: 0 0 .6rem; }
+    .toast {
+      position: fixed; left: 50%; bottom: 4.5rem; transform: translateX(-50%); z-index: 60;
+      background: var(--ink); color: #fff; padding: .5rem 1rem; border-radius: .3rem; font-size: .9rem;
+      opacity: 0; transition: opacity .2s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 1100px) {
+      .foot, .sum, .lobby-grid, .join-wrap { grid-template-columns: minmax(0, 1fr); }
+      .lobby-qr { max-width: 18rem; }
+      .doc-title { padding-right: 0; }
+    }
+    @media (max-width: 700px) {
+      html { font-size: 15px; }
+      .stage { padding: .2rem 16px .6rem; }
+      .topbar, .controls { padding-left: 16px; padding-right: 16px; }
+      .sheet { padding: .8rem .8rem 1rem; }
+      table.plans td.txt { width: auto; }
+      .seqs li { grid-template-columns: minmax(0, 1fr) 6em; }
+      .seqs li .seq-text { grid-column: 1 / -1; }
+      .url-big { font-size: 1.4rem; }
+      .kessai { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mini, .big-seal, .seals.drop, .meter > span { animation: none !important; transition: none !important; }
+    }
+    @media (forced-colors: active) {
+      .seal, .stack i, .hbar .tr i, .bar i, .meter > span { forced-color-adjust: none; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter>
+  </svg>
+  <div class="app">
+    <header class="topbar">
+      <div class="tb-left">
+        <span class="brand" id="brand">リアルタイム回答</span>
+        <span class="prog" id="prog"></span>
+        <span class="phase" id="phaseChip">準備中</span>
+      </div>
+      <div class="tb-right">
+        <div class="kessai" id="kessai" aria-hidden="true"></div>
+        <span class="kpi" title="この15秒ほどの間に接続している参加者の数"><span class="kpi-v" id="onlineN">0</span><span class="kpi-l">名が接続</span></span>
+        <span class="kpi" id="kpiAnswers"><span class="kpi-v" id="answerN">–</span><span class="kpi-l">件の回答</span></span>
+        <button class="btn" id="btnJoin" type="button" title="参加方法（Q）">参加方法</button>
+        <button class="btn" id="btnMenu" type="button" title="設定と保存（?）">設定・保存</button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage" tabindex="-1"></main>
+
+    <footer class="controls">
+      <button class="btn" id="btnPrev" type="button" title="前の案件（← / PageUp）">◀ 前の案件</button>
+      <button class="btn" id="btnReopen" type="button">受付を再開</button>
+      <button class="btn" id="btnRedo" type="button">この案件をやり直す</button>
+      <button class="btn" id="btnUnhide" type="button" hidden>隠した回答を戻す</button>
+      <label class="toggle" id="tgLive"><input type="checkbox" id="chkLive"> 受付中も集計を表示</label>
+      <label class="toggle" id="tgManual"><input type="checkbox" id="chkManual"> 会場外の回答を手入力</label>
+      <span class="grow"></span>
+      <span class="join-mini" id="joinMini"></span>
+      <span class="conn" id="conn" role="status">サーバー接続中</span>
+      <button class="btn primary big" id="btnNext" type="button" title="次へ（→ / Space / PageDown）">次へ</button>
+    </footer>
+  </div>
+
+  <dialog id="dlgJoin" aria-labelledby="joinTitle">
+    <div class="dlg-head"><h2 id="joinTitle">参加方法</h2><button class="btn" type="button" data-close>閉じる（Esc）</button></div>
+    <div class="join-wrap">
+      <div>
+        <ol class="steps">
+          <li>スマートフォン：カメラでQRコードを読み取る</li>
+          <li>PC：ブラウザーで次のアドレスを開く</li>
+        </ol>
+        <div class="url-row"><span class="url-big" id="joinUrlBig"></span></div>
+        <button class="btn" type="button" id="btnCopy2">アドレスをコピー</button>
+        <p class="fusen-box">名前の入力はありません。回答は匿名で集計し、個人の成績は表示しません。</p>
+      </div>
+      <div class="qr" id="joinQrBig"></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlgMenu" aria-labelledby="menuTitle">
+    <div class="dlg-head"><h2 id="menuTitle">設定・保存</h2><button class="btn" type="button" data-close>閉じる（Esc）</button></div>
+    <section class="menu-sec">
+      <h3>問題セット</h3>
+      <div class="menu-row">
+        <select id="selSet" aria-label="問題セット"></select>
+        <button class="btn" type="button" id="btnUseSet">このセットに切り替える</button>
+        <button class="btn" type="button" id="btnReloadSets">フォルダーを読み直す</button>
+      </div>
+      <p class="small muted" id="setErrors"></p>
+    </section>
+    <section class="menu-sec">
+      <h3>セッション</h3>
+      <div class="menu-row">
+        <button class="btn" type="button" id="btnNewSession">新しいセッションを始める（回答を消去）</button>
+        <span class="small muted" id="sessionInfo"></span>
+      </div>
+    </section>
+    <section class="menu-sec">
+      <h3>結果の保存（このPCのダウンロードフォルダーへ）</h3>
+      <div class="menu-row">
+        <button class="btn" type="button" id="btnCsv">集計をCSVで保存</button>
+        <button class="btn" type="button" id="btnJson">回答データをJSONで保存</button>
+      </div>
+      <p class="small muted">回答者は「P01」などの番号に置き換えて保存します。端末の識別子や名前は含みません。</p>
+    </section>
+    <section class="menu-sec">
+      <h3>参加用アドレス</h3>
+      <div class="menu-row">
+        <select id="selAddr" aria-label="参加用アドレス"></select>
+        <input type="text" id="inpCustom" placeholder="手入力（例：http://pc-name:8000/）" aria-label="参加用アドレスの手入力">
+        <button class="btn" type="button" id="btnAddr">反映</button>
+      </div>
+      <p class="small muted">参加者が接続できないときは、別のアドレスを選ぶか、READMEの「つながらないとき」を確認してください。</p>
+    </section>
+    <section class="menu-sec">
+      <h3>表示</h3>
+      <div class="menu-row">
+        <label for="selPalette" class="small">配色</label>
+        <select id="selPalette" aria-label="配色"></select>
+        <button class="btn" type="button" id="btnFull">全画面表示（F）</button>
+      </div>
+    </section>
+    <section class="menu-sec" id="secHelp">
+      <h3>キー操作</h3>
+      <dl class="keys">
+        <dt><kbd>→</kbd> <kbd>Space</kbd> <kbd>PageDown</kbd></dt><dd>次へ（締め切って集計 → 決裁（正解） → 次の案件）。プレゼンター用のリモコンでも操作できます</dd>
+        <dt><kbd>←</kbd> <kbd>PageUp</kbd></dt><dd>前の案件に戻る（回答は残ります）</dd>
+        <dt><kbd>Q</kbd></dt><dd>参加方法（QRコード）を表示</dd>
+        <dt><kbd>L</kbd></dt><dd>受付中も集計を表示する／しない</dd>
+        <dt><kbd>F</kbd></dt><dd>全画面表示</dd>
+        <dt><kbd>?</kbd></dt><dd>この画面を開く</dd>
+      </dl>
+      <p class="small muted" id="serverInfo"></p>
+    </section>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  "use strict";
+  /* QR-BEGIN */
+  // QRコード（バイトモード・誤り訂正M/L・型番1〜10）。外部ライブラリを使わずに作る。
+  const QR = (() => {
+    const ECC = {
+      L: { bits: 1, ecc: [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18], blocks: [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4] },
+      M: { bits: 0, ecc: [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26], blocks: [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5] }
+    };
+    const ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+    function rawModules(v) {
+      let r = (16 * v + 128) * v + 64;
+      if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; }
+      return r;
+    }
+    function dataCodewords(v, e) { return Math.floor(rawModules(v) / 8) - ECC[e].ecc[v] * ECC[e].blocks[v]; }
+    function gfMul(x, y) {
+      let z = 0;
+      for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; }
+      return z;
+    }
+    function rsDivisor(deg) {
+      const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1;
+      for (let i = 0; i < deg; i++) {
+        for (let j = 0; j < deg; j++) { r[j] = gfMul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; }
+        root = gfMul(root, 2);
+      }
+      return r;
+    }
+    function rsRemainder(data, div) {
+      const r = div.map(() => 0);
+      for (const b of data) {
+        const f = b ^ r.shift(); r.push(0);
+        div.forEach((c, i) => { r[i] ^= gfMul(c, f); });
+      }
+      return r;
+    }
+    function penalty(m, size) {
+      let score = 0;
+      for (let y = 0; y < size; y++) {
+        let run = 1;
+        for (let x = 1; x < size; x++) { if (m[y][x] === m[y][x - 1]) { run++; if (run === 5) score += 3; else if (run > 5) score++; } else run = 1; }
+      }
+      for (let x = 0; x < size; x++) {
+        let run = 1;
+        for (let y = 1; y < size; y++) { if (m[y][x] === m[y - 1][x]) { run++; if (run === 5) score += 3; else if (run > 5) score++; } else run = 1; }
+      }
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+        const c = m[y][x];
+        if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) score += 3;
+      }
+      const p1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0], p2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+      for (let a = 0; a < size; a++) for (let b = 0; b <= size - 11; b++) {
+        let h1 = true, h2 = true, v1 = true, v2 = true;
+        for (let k = 0; k < 11; k++) {
+          const h = m[a][b + k] ? 1 : 0, w = m[b + k][a] ? 1 : 0;
+          if (h !== p1[k]) h1 = false; if (h !== p2[k]) h2 = false;
+          if (w !== p1[k]) v1 = false; if (w !== p2[k]) v2 = false;
+        }
+        score += 40 * (h1 + h2 + v1 + v2);
+      }
+      let dark = 0;
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (m[y][x]) dark++;
+      const total = size * size;
+      score += (Math.ceil(Math.abs(dark * 20 - total * 10) / total) - 1) * 10;
+      return score;
+    }
+    function encode(text, ecl) {
+      ecl = ecl || "M";
+      const bytes = Array.from(new TextEncoder().encode(text));
+      let v = 1;
+      for (; v <= 10; v++) if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(v, ecl) * 8) break;
+      if (v > 10) throw new Error("アドレスが長すぎてQRコードにできません");
+      const bits = [];
+      const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      push(4, 4); push(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => push(b, 8));
+      const cap = dataCodewords(v, ecl) * 8;
+      push(0, Math.min(4, cap - bits.length));
+      push(0, (8 - bits.length % 8) % 8);
+      for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11) push(pad, 8);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; data.push(b); }
+      const nb = ECC[ecl].blocks[v], el = ECC[ecl].ecc[v], raw = Math.floor(rawModules(v) / 8);
+      const nShort = nb - raw % nb, shortLen = Math.floor(raw / nb), div = rsDivisor(el), blocks = [];
+      for (let i = 0, k = 0; i < nb; i++) {
+        const dat = data.slice(k, k + shortLen - el + (i < nShort ? 0 : 1));
+        k += dat.length;
+        const ecc = rsRemainder(dat, div);
+        if (i < nShort) dat.push(0);
+        blocks.push(dat.concat(ecc));
+      }
+      const cw = [];
+      for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - el || j >= nShort) cw.push(b[i]); });
+      const size = v * 4 + 17;
+      const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+      const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+      const set = (x, y, d) => { mod[y][x] = d; fn[y][x] = true; };
+      for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+      const finder = (cx, cy) => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const x = cx + dx, y = cy + dy;
+          if (x >= 0 && x < size && y >= 0 && y < size) { const d = Math.max(Math.abs(dx), Math.abs(dy)); set(x, y, d !== 2 && d !== 4); }
+        }
+      };
+      finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+      const al = ALIGN[v], n = al.length;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) continue;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(al[i] + dx, al[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+      }
+      const drawFormat = (mask) => {
+        const d = ECC[ecl].bits << 3 | mask;
+        let r = d;
+        for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+        const b = ((d << 10) | r) ^ 0x5412, g = i => ((b >>> i) & 1) === 1;
+        for (let i = 0; i <= 5; i++) set(8, i, g(i));
+        set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+        for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+        for (let i = 0; i < 8; i++) set(size - 1 - i, 8, g(i));
+        for (let i = 8; i < 15; i++) set(8, size - 15 + i, g(i));
+        set(8, size - 8, true);
+      };
+      drawFormat(0);
+      if (v >= 7) {
+        let r = v;
+        for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25);
+        const b = v << 12 | r;
+        for (let i = 0; i < 18; i++) { const d = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, d); set(c, a, d); }
+      }
+      let bi = 0;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+          const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+          if (!fn[y][x] && bi < cw.length * 8) { mod[y][x] = ((cw[bi >>> 3] >>> (7 - (bi & 7))) & 1) === 1; bi++; }
+        }
+      }
+      const masks = [
+        (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+        (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+        (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0
+      ];
+      const applyMask = mk => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && masks[mk](x, y)) mod[y][x] = !mod[y][x]; };
+      let best = 0, bestScore = Infinity;
+      for (let mk = 0; mk < 8; mk++) {
+        applyMask(mk); drawFormat(mk);
+        const s = penalty(mod, size);
+        if (s < bestScore) { bestScore = s; best = mk; }
+        applyMask(mk);
+      }
+      applyMask(best); drawFormat(best);
+      return { size, modules: mod, version: v, mask: best };
+    }
+    function svg(text, label) {
+      const q = encode(text, "M"), qz = 4, n = q.size + qz * 2;
+      let d = "";
+      for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.modules[y][x]) d += `M${x + qz},${y + qz}h1v1h-1z`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="${label || "QRコード"}"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+    }
+    return { encode, svg };
+  })();
+  /* QR-END */
+
+  const $ = (id) => document.getElementById(id);
+  const CONF = [{ v: 1, label: "鉛筆", sub: "自信なし" }, { v: 2, label: "認印", sub: "たぶん" }, { v: 3, label: "実印", sub: "確実" }];
+  const PALETTES = [{ id: "green", name: "緑と黄（起案用紙）" }, { id: "blue", name: "青と黄（青インク）" }, { id: "calm", name: "灰と青（落ち着いた書類）" }];
+  const QUIZ = new Set(["single", "multi", "order"]);
+  const CHOICE = new Set(["single", "multi", "order", "poll", "poll-multi"]);
+  const KINDS = new Set(["single", "multi", "order", "poll", "poll-multi", "text", "summary"]);
+  const HINT = { multi: "当てはまるものをすべて選ぶ", "poll-multi": "当てはまるものをすべて選ぶ", order: "行う順番に並べる", text: "自由記述" };
+  const LS_STATE = "liveQuiz.host.state.v1";
+  const LS_PREFS = "liveQuiz.host.prefs.v1";
+
+  let SETS = [];        // フォルダー内の問題セット
+  let SET = null;       // 使用中の問題セット
+  let S = null;         // 進行と回答の状態（このブラウザーに保存）
+  let INFO = { addrs: [], port: location.port || "80", server: "", version: "" };
+  let PREFS = { addr: "", custom: "", palette: "green" };
+  let online = 0, serverOk = true, passive = false;
+  let dirty = true, lastPub = 0, pubTimer = null, saveTimer = null;
+  let stageKey = "", lastNext = 0;
+
+  /* ---------- 小道具 ---------- */
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>"); }
+  function plainTitle(t) { return String(t || "").replace(/（[PC][0-9・PC]*）/g, "").trim(); }
+  function readJSON(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function b64Text(b) { const bin = atob(b); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new TextDecoder("utf-8").decode(u); }
+  function rid(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, x => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32]).join(""); }
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function stamp(d) { d = d || new Date(); return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`; }
+  function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+  function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); }
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
+
+  async function api(path, body) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(path, {
+        method: body == null ? "GET" : "POST",
+        headers: body == null ? { "X-LQ": "1" } : { "X-LQ": "1", "Content-Type": "application/json" },
+        body: body == null ? undefined : body, cache: "no-store", signal: ctl.signal
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  }
+
+  /* ---------- 問題セットの読み込み ---------- */
+  function normalizeSet(raw, file) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.questions) || !raw.questions.length) throw new Error("questions（問いの一覧）がありません");
+    const set = {
+      title: String(raw.title || file), subtitle: String(raw.subtitle || ""), intro: String(raw.intro || ""),
+      confidence: !!raw.confidence, habits: raw.habits && typeof raw.habits === "object" ? raw.habits : {},
+      checklist: Array.isArray(raw.checklist) ? raw.checklist.map(String) : [], questions: []
+    };
+    const ids = new Set();
+    raw.questions.forEach((q, i) => {
+      const where = `${i + 1}番目の問い`;
+      const kind = String(q.kind || "single");
+      if (!KINDS.has(kind)) throw new Error(`${where}：kind「${kind}」は使えません`);
+      const id = String(q.id || `item${i + 1}`);
+      if (ids.has(id)) throw new Error(`${where}：id「${id}」が重複しています`);
+      ids.add(id);
+      const nq = { id, kind, label: String(q.label || ""), title: String(q.title || ""), situation: String(q.situation || ""), question: String(q.question || ""), explanation: String(q.explanation || "") };
+      if (CHOICE.has(kind)) {
+        if (!Array.isArray(q.options) || q.options.length < 2) throw new Error(`${id}：選択肢（options）が2つ以上必要です`);
+        const keys = new Set();
+        nq.options = q.options.map((raw, j) => {
+          const o = typeof raw === "string" ? { text: raw } : (raw || {});   // 文字列だけの選択肢は A, B, C… を自動で付ける
+          const key = String(o.key || String.fromCharCode(65 + j));
+          if (keys.has(key)) throw new Error(`${id}：選択肢の記号「${key}」が重複しています`);
+          keys.add(key);
+          return { key, text: String(o.text || ""), correct: !!o.correct, habit: String(o.habit || "") };
+        });
+        if (kind === "single" && nq.options.filter(o => o.correct).length !== 1) throw new Error(`${id}：正解（"correct": true）を1つだけ指定してください`);
+        if (kind === "multi" && !nq.options.some(o => o.correct)) throw new Error(`${id}：正解（"correct": true）を1つ以上指定してください`);
+        if (kind === "order") {
+          const all = [...keys].sort().join(",");
+          nq.answer = Array.isArray(q.answer) ? q.answer.map(String) : [];
+          if (nq.answer.slice().sort().join(",") !== all) throw new Error(`${id}：answer にすべての選択肢を正しい順番で並べてください`);
+          nq.altAnswer = Array.isArray(q.altAnswer) && q.altAnswer.map(String).sort().join(",") === all ? q.altAnswer.map(String) : null;
+          nq.answerNote = String(q.answerNote || nq.answer.join(" → "));
+        }
+        nq.conf = QUIZ.has(kind) ? (q.confidence == null ? set.confidence : !!q.confidence) : false;
+      } else {
+        nq.conf = false;
+      }
+      if (kind === "text") nq.maxLength = Math.min(Math.max(parseInt(q.maxLength, 10) || 140, 10), 400);
+      set.questions.push(nq);
+    });
+    let no = 0;
+    set.questions.forEach(q => { if (q.kind !== "summary") { q.no = ++no; if (!q.label) q.label = "Q" + q.no; } else if (!q.label) q.label = "まとめ"; });
+    set.count = no;
+    return set;
+  }
+
+  async function loadSets() {
+    const r = await api("/api/sets");
+    SETS = r.sets.map(s => {
+      if (s.error) return { file: s.file, error: s.error === "too_large" ? "ファイルが大きすぎます" : s.error };
+      try {
+        const text = b64Text(s.b);
+        return { file: s.file, sig: hash(text), set: normalizeSet(JSON.parse(text), s.file) };
+      } catch (e) { return { file: s.file, error: e.message }; }
+    });
+  }
+
+  /* ---------- 状態 ---------- */
+  function freshState(entry) {
+    const now = new Date();
+    return {
+      v: 1, sid: `${stamp(now).replace("-", "")}${pad2(now.getSeconds())}-${rid(4)}`, file: entry.file, sig: entry.sig,
+      idx: -1, phase: "lobby", live: false, manualOn: false,
+      answers: {}, manual: {}, hidden: {}, reached: {}, openedAt: 0, created: now.getTime(),
+      seq: S ? S.seq : 0, boot: S ? S.boot : null
+    };
+  }
+  function cur() { return S && SET && S.idx >= 0 && S.idx < SET.questions.length ? SET.questions[S.idx] : null; }
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { if (S && !passive) writeJSON(LS_STATE, S); }, 250); }
+  function changed() { saveSoon(); markDirty(); renderAll(); }
+
+  function restoreOrStart() {
+    const saved = readJSON(LS_STATE);
+    if (saved && saved.v === 1 && saved.sid) {
+      const entry = SETS.find(s => s.file === saved.file && s.set);
+      if (entry) {
+        SET = entry.set; S = saved;
+        if (S.idx >= SET.questions.length) { S.idx = SET.questions.length; S.phase = "end"; }
+        if (entry.sig !== saved.sig) setTimeout(() => toast("問題セットのファイルが前回から変わっています。必要なら新しいセッションを始めてください"), 800);
+        return;
+      }
+    }
+    const first = SETS.find(s => s.set);
+    if (first) { SET = first.set; S = freshState(first); saveSoon(); }
+  }
+
+  /* ---------- 回答の受け取り ---------- */
+  function validate(q, b) {
+    const keys = q.options ? q.options.map(o => o.key) : [];
+    const a = { c: null, f: null, x: null };
+    if (q.kind === "single" || q.kind === "poll") {
+      if (!keys.includes(b.c)) return null;
+      a.c = b.c;
+    } else if (q.kind === "multi" || q.kind === "poll-multi") {
+      if (!Array.isArray(b.c) || !b.c.length || b.c.some(k => !keys.includes(k))) return null;
+      a.c = keys.filter(k => b.c.includes(k));
+    } else if (q.kind === "order") {
+      if (!Array.isArray(b.c) || b.c.length !== keys.length || new Set(b.c).size !== keys.length || b.c.some(k => !keys.includes(k))) return null;
+      a.c = b.c.slice();
+    } else if (q.kind === "text") {
+      if (typeof b.x !== "string") return null;
+      a.x = b.x.replace(/\s+/g, " ").trim().slice(0, q.maxLength);
+      if (!a.x) return null;
+    } else return null;
+    if (q.conf) { if (![1, 2, 3].includes(b.f)) return null; a.f = b.f; }
+    return a;
+  }
+  function applyAnswer(ev) {
+    let body;
+    try { body = JSON.parse(b64Text(ev.b)); } catch (e) { return false; }
+    if (!body || body.sid !== S.sid) return false;
+    const q = cur();
+    if (!q || S.phase !== "open" || body.qid !== q.id) return false;
+    const a = validate(q, body);
+    if (!a) return false;
+    a.t = ev.t;
+    (S.answers[q.id] = S.answers[q.id] || {})[ev.p] = a;
+    return true;
+  }
+
+  let pollBusy = null;
+  function pollEvents() { if (!pollBusy) pollBusy = doPoll().finally(() => { pollBusy = null; }); return pollBusy; }
+  async function doPoll() {
+    let got = false;
+    for (let guard = 0; guard < 30; guard++) {
+      const r = await api(`/api/events?since=${S.seq}`);
+      if (S.boot !== r.boot) {
+        const restarted = S.boot != null;
+        S.boot = r.boot;
+        if (restarted || S.seq > r.last) { S.seq = 0; dirty = true; saveSoon(); continue; }
+      }
+      online = r.online;
+      for (const ev of r.events) {
+        if (ev.s <= S.seq) continue;
+        S.seq = ev.s;
+        if (applyAnswer(ev)) got = true;
+      }
+      if (!r.more) break;
+    }
+    if (got) { saveSoon(); markDirty(); updateLive(); }
+    renderCounts();
+  }
+  async function loopEvents() {
+    if (S && !passive) {
+      try { await pollEvents(); setServer(true); } catch (e) { setServer(false); }
+      if (dirty) schedulePublish();
+    }
+    setTimeout(loopEvents, serverOk ? 600 : 2000);
+  }
+  function setServer(ok) {
+    if (ok === serverOk) return;
+    serverOk = ok;
+    const c = $("conn");
+    c.classList.toggle("bad", !ok);
+    c.textContent = ok ? "サーバー接続中" : "サーバーに接続できません（再試行中）";
+  }
+
+  /* ---------- 参加者への表示内容 ---------- */
+  function markDirty() { dirty = true; schedulePublish(); }
+  function schedulePublish() {
+    if (pubTimer || passive) return;
+    pubTimer = setTimeout(publishNow, Math.max(0, 350 - (Date.now() - lastPub)));
+  }
+  async function publishNow() {
+    pubTimer = null;
+    if (!dirty || !S || passive) return;
+    dirty = false; lastPub = Date.now();
+    try { await api("/api/state", JSON.stringify(publicState())); setServer(true); }
+    catch (e) { dirty = true; setServer(false); pubTimer = setTimeout(publishNow, 1500); }
+  }
+
+  function judge(q, c) {
+    if (q.kind === "single") { const o = q.options.find(o => o.key === c); return !!(o && o.correct); }
+    if (q.kind === "multi") return c.slice().sort().join(",") === q.options.filter(o => o.correct).map(o => o.key).sort().join(",");
+    if (q.kind === "order") { const s = c.join(","); return s === q.answer.join(",") || (!!q.altAnswer && s === q.altAnswer.join(",")); }
+    return false;
+  }
+  function manualAllowed(q) { return q.kind === "single" || q.kind === "poll"; }
+  function tally(q) {
+    const entries = Object.entries(S.answers[q.id] || {});
+    const t = { n: entries.length, counts: {}, conf: {}, man: {}, manN: 0 };
+    if (q.options && q.kind !== "order") {
+      q.options.forEach(o => { t.counts[o.key] = 0; t.conf[o.key] = [0, 0, 0]; t.man[o.key] = 0; });
+      entries.forEach(([, a]) => (Array.isArray(a.c) ? a.c : [a.c]).forEach(k => { if (k in t.counts) { t.counts[k]++; if (a.f) t.conf[k][a.f - 1]++; } }));
+      if (manualAllowed(q)) { const m = S.manual[q.id] || {}; q.options.forEach(o => { t.man[o.key] = m[o.key] || 0; t.manN += t.man[o.key]; }); }
+    }
+    if (q.kind === "order") {
+      const map = new Map();
+      entries.forEach(([, a]) => { const k = a.c.join(","); map.set(k, (map.get(k) || 0) + 1); });
+      t.orders = [...map.entries()].map(([k, n]) => ({ seq: k.split(","), n })).sort((a, b) => b.n - a.n || a.seq.join().localeCompare(b.seq.join()));
+    }
+    if (q.kind === "text") {
+      const hid = S.hidden[q.id] || {};
+      t.texts = entries.filter(([p]) => !hid[p]).map(([p, a]) => ({ p, x: a.x, t: a.t })).sort((a, b) => a.t - b.t);
+      t.hiddenN = Object.keys(hid).length;
+    }
+    t.total = t.n + t.manN;
+    return t;
+  }
+  function qStats(q) {
+    const st = { n: 0, ok: 0, over: 0, byConf: [{ n: 0, ok: 0 }, { n: 0, ok: 0 }, { n: 0, ok: 0 }] };
+    Object.values(S.answers[q.id] || {}).forEach(a => {
+      const ok = judge(q, a.c);
+      st.n++; if (ok) st.ok++;
+      if (a.f) { st.byConf[a.f - 1].n++; if (ok) st.byConf[a.f - 1].ok++; }
+      if (a.f === 3 && !ok) st.over++;
+    });
+    return st;
+  }
+  function summary(upTo) {
+    const items = SET.questions.slice(0, upTo == null ? SET.questions.length : upTo).filter(q => QUIZ.has(q.kind));
+    const per = items.map(q => ({ q, st: qStats(q) }));
+    const people = new Set();
+    items.forEach(q => Object.keys(S.answers[q.id] || {}).forEach(p => people.add(p)));
+    const tot = { n: 0, ok: 0, over: 0, byConf: [{ n: 0, ok: 0 }, { n: 0, ok: 0 }, { n: 0, ok: 0 }] };
+    per.forEach(({ st }) => { tot.n += st.n; tot.ok += st.ok; tot.over += st.over; st.byConf.forEach((b, i) => { tot.byConf[i].n += b.n; tot.byConf[i].ok += b.ok; }); });
+    const habits = {};
+    items.forEach(q => {
+      if (q.kind === "order") return;
+      Object.values(S.answers[q.id] || {}).forEach(a => {
+        if (judge(q, a.c)) return;
+        const keys = Array.isArray(a.c) ? a.c : [a.c];
+        q.options.forEach(o => { if (keys.includes(o.key) && !o.correct && o.habit) habits[o.habit] = (habits[o.habit] || 0) + 1; });
+      });
+    });
+    const anyConf = items.some(q => q.conf);
+    return { items: per, people: people.size, tot, habits: Object.entries(habits).sort((a, b) => b[1] - a[1]), anyConf };
+  }
+  function answerKey(q) {
+    if (q.kind === "order") return { kind: q.kind, answer: q.answer, alt: q.altAnswer, note: q.answerNote };
+    return { kind: q.kind, correct: q.options.filter(o => o.correct).map(o => o.key) };
+  }
+  function publicState() {
+    const st = { app: "live-quiz", v: 1, sid: S.sid, title: SET.title, phase: S.phase, idx: S.idx, total: SET.questions.length, count: SET.count, palette: document.documentElement.dataset.palette || "green", t: Date.now() };
+    const q = cur();
+    if (q && q.kind !== "summary") {
+      st.q = {
+        id: q.id, kind: q.kind, label: q.label, no: q.no, situation: q.situation, question: q.question, conf: q.conf, maxLength: q.maxLength || null,
+        title: (!QUIZ.has(q.kind) || S.phase === "revealed") ? plainTitle(q.title) : "",
+        options: q.options ? q.options.map(o => ({ key: o.key, text: o.text })) : null
+      };
+      const ans = S.answers[q.id] || {};
+      st.n = Object.keys(ans).length;
+      st.got = Object.keys(ans).map(p => p.slice(0, 8));
+      const showRes = S.phase === "closed" || S.phase === "revealed" || (S.phase === "open" && S.live && q.kind !== "text");
+      if (showRes) {
+        const t = tally(q);
+        st.res = { total: t.total, n: t.n, manN: t.manN };
+        if (q.options && q.kind !== "order") {
+          st.res.counts = {};
+          q.options.forEach(o => { st.res.counts[o.key] = t.counts[o.key] + t.man[o.key]; });
+        }
+        if (q.kind === "order") st.res.orders = t.orders.slice(0, 6).map(o => ({ seq: o.seq, n: o.n }));
+        if (q.kind === "text") st.res.texts = t.texts.map(x => ({ id: x.p.slice(0, 6), x: x.x }));
+      }
+      if (!QUIZ.has(q.kind) && S.phase === "closed" && q.explanation) st.note = q.explanation;
+      if (S.phase === "revealed" && QUIZ.has(q.kind)) {
+        const s = qStats(q);
+        st.rev = Object.assign(answerKey(q), {
+          title: plainTitle(q.title), explanation: q.explanation,
+          stats: { n: s.n, ok: s.ok, over: s.over, sure: s.byConf[2].n, sureOk: s.byConf[2].ok }
+        });
+        if (q.kind !== "order") { st.rev.habits = {}; q.options.forEach(o => { if (!o.correct && o.habit) st.rev.habits[o.key] = o.habit; }); }
+      }
+    }
+    if (S.phase === "summary" || S.phase === "end") {
+      const sm = summary(S.phase === "summary" ? S.idx : null);
+      st.sum = {
+        people: sm.people, n: sm.tot.n, ok: sm.tot.ok, over: sm.tot.over, anyConf: sm.anyConf,
+        byConf: sm.tot.byConf, habits: sm.habits.slice(0, 5), checklist: SET.checklist,
+        per: sm.items.map(({ q, st: s }) => ({ id: q.id, label: q.label, title: plainTitle(q.title), n: s.n, ok: s.ok, over: s.over })),
+        key: Object.fromEntries(sm.items.map(({ q }) => [q.id, answerKey(q)]))
+      };
+    }
+    return st;
+  }
+
+  /* ---------- 進行 ---------- */
+  async function goTo(idx) {
+    if (!SET) return;
+    const q = cur();
+    if (q && S.phase === "open") {
+      try { await pollEvents(); } catch (e) { /* 取り込めなかった回答は次回の問い合わせで捨てられる */ }
+      S.reached[q.id] = "closed";
+    }
+    idx = Math.max(-1, Math.min(idx, SET.questions.length));
+    S.idx = idx;
+    if (idx < 0) S.phase = "lobby";
+    else if (idx >= SET.questions.length) S.phase = "end";
+    else {
+      const nq = cur();
+      if (nq.kind === "summary") S.phase = "summary";
+      else {
+        S.phase = S.reached[nq.id] || "open";
+        if (S.phase === "open") { S.openedAt = Date.now(); S.reached[nq.id] = "open"; }
+      }
+    }
+    changed();
+    $("stage").scrollTop = 0;
+  }
+  async function nextStep() {
+    if (!S || !SET || passive) return;
+    const now = Date.now();
+    if (now - lastNext < 350) return;   // リモコンの連打を1回に数える
+    lastNext = now;
+    const q = cur();
+    switch (S.phase) {
+      case "lobby": return goTo(0);
+      case "open":
+        try { await pollEvents(); } catch (e) { /* 次の問い合わせで取り込む */ }
+        S.phase = "closed"; S.reached[q.id] = "closed"; return changed();
+      case "closed":
+        if (QUIZ.has(q.kind)) { S.phase = "revealed"; S.reached[q.id] = "revealed"; return changed(); }
+        return goTo(S.idx + 1);
+      case "revealed":
+      case "summary":
+        return goTo(S.idx + 1);
+      default: return;
+    }
+  }
+  function prevStep() { if (S && !passive && S.phase !== "lobby") goTo(S.idx - 1); }
+  function reopen() {
+    const q = cur();
+    if (!q || q.kind === "summary") return;
+    S.phase = "open"; S.reached[q.id] = "open"; S.openedAt = Date.now(); changed();
+  }
+  function redo() {
+    const q = cur();
+    if (!q || q.kind === "summary") return;
+    if (!confirm(`「${q.label}」の回答をすべて消して、受付をやり直します。よろしいですか？`)) return;
+    delete S.answers[q.id]; delete S.manual[q.id]; delete S.hidden[q.id];
+    S.phase = "open"; S.reached[q.id] = "open"; S.openedAt = Date.now(); changed();
+  }
+  function hasData() { return S && (Object.keys(S.answers).length > 0 || Object.keys(S.manual).length > 0); }
+  function startSession(entry, ask) {
+    if (ask && hasData() && !confirm("今の回答データは消えます（必要なら先に「設定・保存」から結果を保存してください）。新しいセッションを始めますか？")) return false;
+    SET = entry.set; S = freshState(entry); stageKey = "";
+    changed();
+    return true;
+  }
+
+  /* ---------- 参加用アドレス ---------- */
+  function joinUrl() {
+    if (PREFS.custom) return PREFS.custom;
+    const addr = INFO.addrs.includes(PREFS.addr) ? PREFS.addr : INFO.addrs[0];
+    if (!addr) return "";
+    const port = String(INFO.port);
+    return `http://${addr}${port === "80" ? "" : ":" + port}/`;
+  }
+  function joinUrlShort() { return joinUrl().replace(/^https?:\/\//, "").replace(/\/$/, ""); }
+  function qrHTML(label) {
+    const u = joinUrl();
+    if (!u) return '<p class="muted small" style="padding:1rem;line-height:1.6">参加用アドレスが見つかりません</p>';
+    try { return QR.svg(u, label || "参加用アドレスのQRコード"); } catch (e) { return `<p class="muted small" style="padding:1rem;line-height:1.6">${esc(e.message)}</p>`; }
+  }
+  async function loadInfo() {
+    try { INFO = Object.assign(INFO, await api("/api/info")); } catch (e) { setServer(false); }
+  }
+
+  /* ---------- 描画 ---------- */
+  function renderAll() {
+    renderTop();
+    renderControls();
+    const key = `${S ? S.sid : ""}|${S ? S.idx : ""}|${S ? S.phase : ""}|${S ? S.live : ""}|${S ? S.manualOn : ""}|${joinUrl()}|${SET ? SET.title : ""}`;
+    const fresh = key !== stageKey;
+    if (fresh) { stageKey = key; renderStage(); }
+    updateLive();
+    renderCounts();
+    if (fresh) fitStage();
+  }
+  function phaseLabel() {
+    if (!S) return ["準備中", ""];
+    const q = cur();
+    switch (S.phase) {
+      case "lobby": return ["参加受付中", ""];
+      case "open": return [q && q.kind === "text" ? "記入受付中" : "回答受付中", "open"];
+      case "closed": return ["集計済", "closed"];
+      case "revealed": return ["決裁（正解発表）", "revealed"];
+      case "summary": return ["取りまとめ", "revealed"];
+      case "end": return ["完結", ""];
+    }
+    return ["", ""];
+  }
+  // 右上の決裁欄：受付 → 集計 → 決裁 の順に印が増えていく
+  function sealDate() { const d = new Date(); return `R${d.getFullYear() - 2018}.${d.getMonth() + 1}.${d.getDate()}`; }
+  function renderKessai() {
+    const q = cur(), ph = S ? S.phase : "lobby";
+    const step = { lobby: 0, open: 1, closed: 2, revealed: 3, summary: 3, end: 3 }[ph] || 0;
+    const box = (label, inner) => `<div><span>${label}</span><em>${inner}</em></div>`;
+    const seal = (mark, on) => on ? `<i class="mini">${mark}</i>` : "";
+    let third;
+    if (ph === "summary" || ph === "end") third = box("決裁", seal("了", true));
+    else if (q && !QUIZ.has(q.kind)) third = box("決裁", '<i class="mini na">－</i>');
+    else third = box("決裁", seal("決", step >= 3));
+    const html = box("受付", seal("受", step >= 1)) + box("集計", seal("済", step >= 2)) + third;
+    const k = $("kessai");
+    if (k.dataset.sig !== html) { k.innerHTML = html; k.dataset.sig = html; }
+  }
+  function renderTop() {
+    $("brand").textContent = SET ? SET.title : "リアルタイム回答";
+    const q = cur();
+    $("prog").textContent = q && q.no ? `${q.label}　${q.no} / ${SET.count}` : "";
+    const [label, cls] = phaseLabel();
+    const chip = $("phaseChip");
+    chip.className = "phase " + cls;
+    chip.textContent = label;
+    $("kpiAnswers").hidden = !q || q.kind === "summary";
+    const u = joinUrlShort();
+    $("joinMini").innerHTML = u ? `参加：<strong>${esc(u)}</strong>` : "参加用アドレスなし";
+    renderKessai();
+  }
+  function nextLabel() {
+    const nx = SET.questions[S.idx + 1];
+    if (!nx) return "終了画面へ";
+    if (nx.kind === "summary") return "取りまとめを表示";
+    return `次の案件へ（${nx.label}）`;
+  }
+  function renderControls() {
+    const q = cur(), has = !!(S && SET);
+    let label = "—", enabled = has;
+    if (has) {
+      switch (S.phase) {
+        case "lobby": label = "最初の案件を回す"; break;
+        case "open": label = q.kind === "text" ? "締め切って記入を表示" : "締め切って集計する"; break;
+        case "closed": label = QUIZ.has(q.kind) ? "決裁する（正解を表示）" : nextLabel(); break;
+        case "revealed": case "summary": label = nextLabel(); break;
+        case "end": label = "完結しました"; enabled = false; break;
+      }
+    }
+    const nb = $("btnNext");
+    nb.textContent = label + (enabled ? " ▶" : "");
+    nb.disabled = !enabled || passive;
+    $("btnPrev").disabled = !has || S.phase === "lobby" || passive;
+    const isQ = !!(q && q.kind !== "summary");
+    $("btnReopen").hidden = !(isQ && (S.phase === "closed" || S.phase === "revealed"));
+    $("btnRedo").hidden = !isQ;
+    $("tgLive").hidden = !(isQ && q.kind !== "text");
+    $("chkLive").checked = !!(S && S.live);
+    $("tgManual").hidden = !(isQ && manualAllowed(q));
+    $("chkManual").checked = !!(S && S.manualOn);
+    const hidN = isQ && q.kind === "text" ? Object.keys(S.hidden[q.id] || {}).length : 0;
+    $("btnUnhide").hidden = !hidN;
+    $("btnUnhide").textContent = `はがした付箋を戻す（${hidN}件）`;
+  }
+  function renderCounts() {
+    $("onlineN").textContent = online;
+    const q = cur();
+    const n = q && S.answers[q.id] ? Object.keys(S.answers[q.id]).length : 0;
+    $("answerN").textContent = q ? n : "–";
+    const lc = $("lobbyCount"); if (lc) lc.textContent = online;
+    const an = $("answeredN"); if (an) an.textContent = n;
+    const ao = $("answeredOf"); if (ao) ao.textContent = online;
+    const mt = $("meterFill"); if (mt) mt.style.width = `${Math.min(100, pct(n, Math.max(online, n)))}%`;
+  }
+  function tick() {
+    const el = $("elapsed");
+    if (el && S && S.phase === "open" && S.openedAt) {
+      const s = Math.floor((Date.now() - S.openedAt) / 1000);
+      el.textContent = `受付開始から ${Math.floor(s / 60)}:${pad2(s % 60)}`;
+    }
+  }
+
+  // 投影中にスクロールしなくて済むよう、はみ出すときだけ問いの画面を縮小する（最小72%）
+  function fitStage() {
+    const st = $("stage"), el = st.firstElementChild;
+    if (!el) return;
+    el.style.zoom = "";
+    if (!S || S.phase === "lobby" || S.phase === "end") return;
+    let z = 1;
+    while (st.scrollHeight > st.clientHeight + 2 && z > 0.73) {
+      z = Math.round((z - 0.04) * 100) / 100;
+      el.style.zoom = String(z);
+    }
+  }
+  let fitTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitStage, 150); });
+
+  function renderStage() {
+    const st = $("stage");
+    if (!SET || !S) {
+      const errs = SETS.filter(s => s.error).map(s => `<li>${esc(s.file)}：${esc(s.error)}</li>`).join("");
+      st.innerHTML = `<div class="end"><h1>問題セットがありません</h1><p>live-quiz フォルダーの <code>sets</code> に、問題セットのファイル（.json）を置いてください。</p>${errs ? `<ul style="text-align:left">${errs}</ul>` : ""}</div>`;
+      return;
+    }
+    if (S.phase === "lobby") return renderLobby(st);
+    if (S.phase === "summary") return renderSummary(st, summary(S.idx), false);
+    if (S.phase === "end") return renderEnd(st);
+    renderQuestion(st, cur());
+  }
+
+  function renderLobby(st) {
+    const opts = SETS.map((s, i) => `<option value="${i}" ${s.set && s.file === S.file ? "selected" : ""} ${s.set ? "" : "disabled"}>${esc(s.set ? s.set.title : s.file + "（読み込めません）")}</option>`).join("");
+    const noAddr = !joinUrl();
+    const conf = SET.questions.some(q => q.conf);
+    st.innerHTML = `
+      <div class="sheet lobby">
+        <div class="doc-head"><span class="doc-no">回覧<br>${esc(new Date().toLocaleDateString("ja-JP"))}</span><h1 class="doc-title">参加のご案内</h1></div>
+        <div class="lobby-grid">
+          <div class="lobby-main">
+            <h2 class="set-title">${esc(SET.title)}</h2>
+            ${SET.subtitle ? `<p class="sub">${esc(SET.subtitle)}</p>` : ""}
+            <table class="form"><tr><th>スマホ</th><td>カメラで右のQRコードを読み取る</td></tr><tr><th>PC</th><td>ブラウザーで次のアドレスを開く</td></tr></table>
+            <div class="url-row">
+              <span class="url-big">${esc(joinUrlShort() || "（アドレスなし）")}</span>
+              <button class="btn" type="button" id="btnCopy">アドレスをコピー</button>
+            </div>
+            ${noAddr ? '<div class="warn-box">このPCのネットワークのアドレスが見つかりません。Wi-Fiや有線LANにつながっているか確かめてください。</div>' : ""}
+            <p class="fusen-box">名前の入力はありません。回答は匿名で集計し、個人の成績は表示しません。${conf ? "<br>自信の度合いは、押す印鑑で選びます（実印＝確実、認印＝たぶん、鉛筆＝自信なし）。" : ""}${SET.intro ? "<br>" + md(SET.intro) : ""}</p>
+            <p class="count-big">いま <strong id="lobbyCount">${online}</strong> 名が接続しています</p>
+          </div>
+          <div class="lobby-qr"><div class="attach">添付　参加用QRコード</div><div class="qr">${qrHTML()}</div></div>
+        </div>
+        <div class="setup">
+          <label for="lobbySet">問題セット</label>
+          <select id="lobbySet">${opts}</select>
+          <span class="small muted">${SET.count}件・自信の質問${conf ? "あり" : "なし"}</span>
+          <span class="small muted">準備ができたら右下の「最初の案件を回す」を押します。</span>
+        </div>
+      </div>`;
+    $("btnCopy").onclick = copyUrl;
+    $("lobbySet").onchange = (e) => {
+      const entry = SETS[+e.target.value];
+      if (!entry || !entry.set || entry.file === S.file) return;
+      if (!startSession(entry, true)) e.target.value = String(SETS.findIndex(s => s.file === S.file));
+    };
+  }
+  function legendHTML(q) {
+    const man = manualAllowed(q) && (S.manualOn || tally(q).manN > 0);
+    const items = q.conf
+      ? [3, 2, 1].map(v => `<span><i class="seal f${v}"></i>${CONF[v - 1].label}（${CONF[v - 1].sub}）</span>`)
+      : ['<span><i class="seal f0"></i>押印（1印＝1名）</span>'];
+    if (man) items.push('<span><i class="seal m"></i>角印＝会場外の回答（手入力）</span>');
+    return `<div class="legend" aria-hidden="true">${items.join("")}</div>`;
+  }
+  function optionRow(q, o) {
+    const manual = manualAllowed(q) && S.manualOn
+      ? `<div class="opt-manual"><button type="button" data-m="-1" data-k="${esc(o.key)}" aria-label="${esc(o.key)}の会場外の回答を1減らす">−</button><button type="button" data-m="1" data-k="${esc(o.key)}" aria-label="${esc(o.key)}の会場外の回答を1増やす">＋</button><span>会場外 <b data-mk="${esc(o.key)}">0</b>件</span></div>` : "";
+    return `<tr class="opt" data-key="${esc(o.key)}">
+        <th class="k" scope="row">案${esc(o.key)}</th>
+        <td class="txt">${md(o.text)}<span class="opt-tags"></span>${manual}</td>
+        <td class="marks"><div class="seals"></div><div class="stamp-slot"></div></td>
+        <td class="cnt"><span class="val"></span></td>
+      </tr>`;
+  }
+  // 1人の回答を1つの印影で表す。人数が多いときは帯グラフにする
+  function marksHTML(q, o, t) {
+    const parts = q.conf ? [[t.conf[o.key][2], "3"], [t.conf[o.key][1], "2"], [t.conf[o.key][0], "1"]] : [[t.counts[o.key], "0"]];
+    parts.push([t.man[o.key], "m"]);
+    if (t.total > 40) return `<span class="bar">${parts.filter(p => p[0]).map(p => `<i class="b${p[1]}" style="width:${p[0] / t.total * 100}%"></i>`).join("")}</span>`;
+    return parts.map(p => `<i class="seal ${p[1] === "m" ? "m" : "f" + p[1]}"></i>`.repeat(p[0])).join("");
+  }
+  function renderQuestion(st, q) {
+    const showRes = S.phase !== "open" || (S.live && q.kind !== "text");
+    const revealed = S.phase === "revealed";
+    const quiz = QUIZ.has(q.kind);
+    const hint = HINT[q.kind] ? `<span class="hint">（${HINT[q.kind]}）</span>` : "";
+    const titleShown = !quiz || revealed ? plainTitle(q.title) : "";
+    const foot = revealed || (!quiz && S.phase === "closed" && q.explanation);
+    const docTitle = quiz ? "回答決裁伺い" : q.kind === "text" ? "意見照会" : "意向調査";
+    let body = "";
+    if (q.kind === "order") {
+      body = `<table class="form items" style="margin-top:.6rem">${q.options.map(o => `<tr><th class="k">${esc(o.key)}</th><td>${md(o.text)}</td></tr>`).join("")}</table>`;
+      if (showRes) body += `<h3 class="sec">選ばれた順番（多い順）</h3><ul class="seqs" id="seqs"></ul>`;
+    } else if (q.kind === "text") {
+      body = showRes ? '<div class="cards" id="cards"></div>' : `<p class="empty">記入された内容は、締め切ったあとに付箋で貼り出します。</p>`;
+    } else {
+      body = `<table class="form plans ${showRes ? "" : "hide-res"}" id="opts"><tbody>${q.options.map(o => optionRow(q, o)).join("")}</tbody></table>${showRes ? legendHTML(q) : ""}`;
+    }
+    const status = S.phase === "open" ? `
+      <div class="status-line">
+        <span class="answered"><strong id="answeredN">0</strong> 件の回答 <span class="muted small">（接続 <span id="answeredOf">0</span> 名）</span></span>
+        <span class="meter" aria-hidden="true"><span id="meterFill" style="width:0%"></span></span>
+        <span class="elapsed" id="elapsed"></span>
+      </div>` : "";
+    const titleRow = titleShown ? `<tr><th>件名</th><td class="qtitle">${esc(titleShown)}</td></tr>`
+      : quiz ? `<tr><th>件名</th><td class="muted">（決裁のときに開示します）</td></tr>` : "";
+    st.innerHTML = `
+      <div class="sheet qv ${S.phase !== "open" ? "compact" : ""}">
+        <div class="doc-head">
+          <span class="doc-no">受付番号 ${esc(q.label)}${q.no ? `<br>${q.no}／${SET.count}件目` : ""}</span>
+          <h1 class="doc-title">${docTitle}</h1>
+        </div>
+        <table class="form meta">
+          ${titleRow}
+          ${q.situation ? `<tr><th>経緯</th><td>${md(q.situation)}</td></tr>` : ""}
+          <tr><th>伺い</th><td class="ask">${md(q.question)}${hint}</td></tr>
+        </table>
+        ${status}
+        ${body}
+        ${foot ? `<div class="foot ${quiz ? "" : "solo"}"><div class="shoken" id="shoken"></div>${quiz ? '<div class="side" id="side"></div>' : ""}</div>` : ""}
+      </div>`;
+    if (showRes) st.querySelectorAll(".seals").forEach(el => { if (S.phase !== "open") el.classList.add("drop"); });
+    if (revealed && (q.kind === "single" || q.kind === "multi")) {
+      q.options.filter(o => o.correct).forEach((o, i) => {
+        const slot = st.querySelector(`.opt[data-key="${CSS.escape(o.key)}"] .stamp-slot`);
+        if (slot) slot.innerHTML = `<span class="big-seal" style="animation-delay:${(i * 0.18).toFixed(2)}s"><b>正解</b><small>${sealDate()}</small></span>`;
+      });
+    }
+    const opts = $("opts");
+    if (opts) opts.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-m]");
+      if (!b) return;
+      const m = S.manual[q.id] = S.manual[q.id] || {};
+      m[b.dataset.k] = Math.max(0, (m[b.dataset.k] || 0) + Number(b.dataset.m));
+      saveSoon(); markDirty(); updateLive();
+    });
+    const cards = $("cards");
+    if (cards) cards.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-p]");
+      if (!b) return;
+      (S.hidden[q.id] = S.hidden[q.id] || {})[b.dataset.p] = true;
+      saveSoon(); markDirty(); updateLive(); renderControls();
+    });
+  }
+  // 回答が届くたびに、作り直さずに印影と人数だけを更新する
+  function updateLive() {
+    const q = cur();
+    if (!q || q.kind === "summary" || !S || S.phase === "lobby" || S.phase === "end") return;
+    const showRes = S.phase !== "open" || (S.live && q.kind !== "text");
+    const revealed = S.phase === "revealed";
+    const t = tally(q);
+    if (q.options && q.kind !== "order") {
+      const legendNeed = showRes && manualAllowed(q) && t.manN > 0 && !document.querySelector(".legend .seal.m");
+      if (legendNeed) { stageKey = ""; renderAll(); return; }
+      q.options.forEach(o => {
+        const row = document.querySelector(`.opt[data-key="${CSS.escape(o.key)}"]`);
+        if (!row) return;
+        const count = t.counts[o.key], man = t.man[o.key], total = t.total;
+        const mk = row.querySelector("[data-mk]"); if (mk) mk.textContent = man;
+        if (showRes) {
+          const box = row.querySelector(".seals"), html = marksHTML(q, o, t);
+          if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
+          row.querySelector(".val").innerHTML = `${count + man}<small>名</small> <small>${pct(count + man, total)}%</small>`;
+          const confText = q.conf ? `（実印 ${t.conf[o.key][2]}・認印 ${t.conf[o.key][1]}・鉛筆 ${t.conf[o.key][0]}${man ? `・会場外 ${man}` : ""}）` : (man ? `（会場外 ${man}）` : "");
+          row.querySelector(".marks").setAttribute("aria-label", `案${o.key}：${count + man}名、${pct(count + man, total)}%${confText}`);
+        }
+        row.classList.toggle("is-correct", revealed && o.correct);
+        row.classList.toggle("is-wrong", revealed && QUIZ.has(q.kind) && !o.correct);
+        const tags = row.querySelector(".opt-tags");
+        const tagHTML = revealed && !o.correct && o.habit ? `<span class="fusen">差戻：${esc(o.habit)}</span>` : "";
+        if (tags.innerHTML !== tagHTML) tags.innerHTML = tagHTML;
+      });
+    }
+    if (q.kind === "order" && showRes) {
+      const ul = $("seqs");
+      if (ul) {
+        const top = t.orders.slice(0, 5), rest = t.orders.slice(5).reduce((s, o) => s + o.n, 0);
+        const ok = (seq) => judge(q, seq);
+        const marks = (n) => t.n > 40 ? `<span class="bar"><i class="b0" style="width:${pct(n, t.n)}%"></i></span>` : '<i class="seal f0"></i>'.repeat(n);
+        const html = top.length ? top.map(o => `
+          <li class="${revealed && ok(o.seq) ? "is-correct" : ""}">
+            <span class="seq-text">${esc(o.seq.join(" → "))}</span>
+            <span class="seals">${marks(o.n)}</span>
+            <span class="val">${o.n}<small>名</small> <small>${pct(o.n, t.n)}%</small></span>
+            ${revealed && ok(o.seq) ? '<i class="mini">正</i>' : ""}
+          </li>`).join("") + (rest ? `<li><span class="seq-text muted">その他の順番</span><span class="seals">${marks(rest)}</span><span class="val">${rest}<small>名</small></span></li>` : "")
+          : '<li><span class="empty">まだ回答がありません</span></li>';
+        if (ul.dataset.sig !== html) { ul.innerHTML = html; ul.dataset.sig = html; }
+      }
+    }
+    if (q.kind === "text" && showRes) {
+      const box = $("cards");
+      if (box) {
+        const html = t.texts.length ? t.texts.map(x => `<div class="card">${esc(x.x)}<button class="card-hide" type="button" data-p="${esc(x.p)}" aria-label="この付箋をはがす（画面から隠す）" title="はがす">×</button></div>`).join("")
+          : '<p class="empty">まだ記入がありません</p>';
+        if (box.innerHTML !== html) { box.innerHTML = html; fitStage(); }
+      }
+    }
+    fillFoot(q, t);
+  }
+  function fillFoot(q, t) {
+    const sh = $("shoken");
+    if (!sh) return;
+    if (!QUIZ.has(q.kind)) { sh.innerHTML = q.explanation ? `<h3 class="lbl">補足</h3><p>${md(q.explanation)}</p>` : ""; return; }
+    const s = qStats(q), sure = s.byConf[2];
+    let tiles = `<div class="tile"><span class="l">賛同（正解）</span><span class="v">${s.ok}<small>／${s.n}名（${pct(s.ok, s.n)}%）</small></span></div>`;
+    if (q.conf) {
+      tiles += `<div class="tile"><span class="l">実印（確実）の正解率</span><span class="v">${sure.n ? pct(sure.ok, sure.n) + "%" : "—"}<small>${sure.ok}／${sure.n}名</small></span></div>`;
+      tiles += `<div class="tile ${s.over ? "alert" : ""}"><span class="l">実印で押して差戻し</span><span class="v">${s.over}<small>名</small></span></div>`;
+    }
+    const side = $("side");
+    if (side) side.innerHTML = `<h3 class="lbl">集計</h3>${tiles}${t.manN ? `<p class="small muted" style="margin:.3rem 0 0">会場外（手入力）の${t.manN}件は、正誤と自信の集計に含めていません。</p>` : ""}`;
+    const note = q.kind === "order" ? `<p class="answer-note">正しい順番：${md(q.answerNote)}</p>` : "";
+    sh.innerHTML = `<h3 class="lbl">所見</h3>${note}<p class="point">この案件のポイント：${esc(plainTitle(q.title))}</p><p>${md(q.explanation)}</p>`;
+  }
+  function renderSummary(st, sm, isEnd) {
+    const tot = sm.tot, sure = tot.byConf[2];
+    const rows = sm.items.map(({ q, st: s }) => {
+      const okW = pct(s.ok, s.n), overW = s.n ? s.over / s.n * 100 : 0, ngW = s.n ? (s.n - s.ok - s.over) / s.n * 100 : 0;
+      return `<tr title="${esc(q.label)}：正解 ${s.ok}名・不正解 ${s.n - s.ok}名（うち実印 ${s.over}名）／回答 ${s.n}名">
+        <th class="k">${esc(q.label)}</th><td class="t">${esc(plainTitle(q.title))}</td>
+        <td><span class="stack">${s.n ? `<i class="k-ok" style="width:${okW}%"></i><i class="k-ng" style="width:${ngW}%"></i><i class="k-over" style="width:${overW}%"></i>` : ""}</span></td>
+        <td class="cnt">${s.n ? okW + "%" : "—"}</td></tr>`;
+    }).join("");
+    const tableRows = sm.items.map(({ q, st: s }) => `<tr><td>${esc(q.label)}</td><td class="num">${s.n}</td><td class="num">${s.ok}</td><td class="num">${s.n - s.ok}</td><td class="num">${s.over}</td></tr>`).join("");
+    const topOver = sm.items.filter(x => x.st.over > 0).sort((a, b) => b.st.over - a.st.over || b.st.over / b.st.n - a.st.over / a.st.n).slice(0, 3);
+    const confBars = [3, 2, 1].map(v => {
+      const b = tot.byConf[v - 1];
+      return `<div class="hbar"><span><i class="seal f${v}"></i>${CONF[v - 1].label}</span><span class="tr"><i class="b${v}" style="width:${pct(b.ok, b.n)}%"></i></span><span class="n">${b.n ? pct(b.ok, b.n) + "%" : "—"} <small>${b.ok}/${b.n}</small></span></div>`;
+    }).join("");
+    const maxH = sm.habits.length ? sm.habits[0][1] : 1;
+    const habitBars = sm.habits.slice(0, 3).map(([h, n]) => `<div class="hbar" title="${esc(SET.habits[h] || "")}"><span>${esc(h)}</span><span class="tr"><i class="bh" style="width:${n / maxH * 100}%"></i></span><span class="n">${n}<small>件</small></span></div>`).join("");
+    st.innerHTML = `
+      <div class="sheet sum-sheet">
+        <div class="doc-head"><span class="doc-no">${isEnd ? "最終" : "中間"}取りまとめ<br>${sm.people}名が回答</span><h1 class="doc-title">取りまとめ</h1></div>
+        <div class="sum">
+          <div>
+            <p class="small muted" style="margin:0 0 .3rem">個人の成績は表示しません。会場外（手入力）の件数は含めていません。</p>
+            <div class="legend" style="margin:0 0 .4rem"><span><i class="k-ok"></i>正解</span><span><i class="k-ng"></i>不正解</span>${sm.anyConf ? '<span><i class="k-over"></i>不正解のうち実印（確実）</span>' : ""}</div>
+            ${rows ? `<table class="form qtable">${rows}</table>` : '<p class="empty">集計できる案件がありません</p>'}
+            <details class="table-view"><summary>表で見る</summary>
+              <table class="data"><thead><tr><th>案件</th><th class="num">回答</th><th class="num">正解</th><th class="num">不正解</th><th class="num">うち実印</th></tr></thead><tbody>${tableRows}</tbody></table>
+            </details>
+          </div>
+          <div class="sum-side">
+            <div class="stats">
+              <div class="stat"><div class="v">${tot.n ? pct(tot.ok, tot.n) + "%" : "—"}</div><div class="l">全体の正解率（${tot.ok}/${tot.n}件）</div></div>
+              ${sm.anyConf ? `<div class="stat"><div class="v">${sure.n ? pct(sure.ok, sure.n) + "%" : "—"}</div><div class="l">実印（確実）の正解率</div></div>
+              <div class="stat ${tot.over ? "alert" : ""}"><div class="v">${tot.over}<small>件</small></div><div class="l">実印で押して差戻し</div></div>` : ""}
+            </div>
+            ${sm.anyConf ? `<div class="panel"><h3 class="lbl">押した印鑑ごとの正解率</h3><div class="hbars">${confBars}</div>
+              <p class="small muted" style="margin:.5rem 0 0">実印の正解率が認印と変わらないなら、自信の強さが判断の正しさを表していないことになります。</p></div>` : ""}
+            ${topOver.length ? `<div class="panel"><h3 class="lbl">実印で差戻しが多かった案件</h3><ol class="toplist">${topOver.map(x => `<li><b>${esc(x.q.label)}</b> ${esc(plainTitle(x.q.title))}（${x.st.over}名）</li>`).join("")}</ol></div>` : ""}
+            ${habitBars ? `<div class="panel"><h3 class="lbl">差戻し理由の上位（誤答の型）</h3><div class="hbars">${habitBars}</div></div>` : ""}
+          </div>
+        </div>
+      </div>`;
+  }
+  function renderEnd(st) {
+    const hasQuiz = SET.questions.some(q => QUIZ.has(q.kind));
+    st.innerHTML = `
+      <div class="sheet end">
+        <div class="doc-head"><span class="doc-no">${esc(new Date().toLocaleDateString("ja-JP"))}</span><h1 class="doc-title">本件、完結しました</h1></div>
+        <div class="end-body">
+          <span class="big-seal static"><b>完結</b><small>${sealDate()}</small></span>
+          <p>ご参加ありがとうございました。結果を残す場合は、下のボタンでこのPCに保存してください。サーバーを止めると、参加者の画面は更新されなくなります。</p>
+          ${SET.checklist.length ? `<div class="fusen-panel"><h3 class="lbl">提出前の確認事項</h3><ol class="checklist">${SET.checklist.map(c => `<li>${md(c)}</li>`).join("")}</ol></div>` : ""}
+          <div class="row">
+            <button class="btn" type="button" data-act="csv">集計をCSVで保存</button>
+            <button class="btn" type="button" data-act="json">回答データをJSONで保存</button>
+            ${hasQuiz ? '<button class="btn" type="button" data-act="summary">取りまとめをもう一度見る</button>' : ""}
+            <button class="btn" type="button" data-act="new">新しいセッションを始める</button>
+          </div>
+          <div id="endSummary" style="text-align:left;margin-top:1.5rem"></div>
+        </div>
+      </div>`;
+    st.querySelector('[data-act="csv"]').onclick = exportCsv;
+    st.querySelector('[data-act="json"]').onclick = exportJson;
+    st.querySelector('[data-act="new"]').onclick = () => { const e = SETS.find(s => s.file === S.file && s.set); if (e) startSession(e, true); };
+    const sb = st.querySelector('[data-act="summary"]');
+    if (sb) sb.onclick = () => renderSummary($("endSummary"), summary(null), true);
+  }
+  /* ---------- 保存 ---------- */
+  function download(name, text, type) {
+    const blob = new Blob([text], { type });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`${name} を保存しました`);
+  }
+  function safeName(s) { return String(s).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40); }
+  function csvCell(v) { const s = String(v == null ? "" : v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+  function exportCsv() {
+    const rows = [["問い", "種類", "問いの文", "選択肢", "選択肢の文", "正解", "端末からの回答", "うち自信なし", "うち たぶん", "うち確実", "手入力", "合計", "この問いの回答者数（端末）"]];
+    const kindName = { single: "4択など（正解1つ）", multi: "複数選択（正解あり）", order: "並べ替え", poll: "アンケート", "poll-multi": "アンケート（複数選択）", text: "自由記述" };
+    SET.questions.forEach(q => {
+      if (q.kind === "summary") return;
+      const t = tally(q);
+      if (q.options && q.kind !== "order") {
+        q.options.forEach(o => rows.push([q.label, kindName[q.kind], q.question, o.key, o.text, QUIZ.has(q.kind) ? (o.correct ? "○" : "") : "",
+          t.counts[o.key], q.conf ? t.conf[o.key][0] : "", q.conf ? t.conf[o.key][1] : "", q.conf ? t.conf[o.key][2] : "", manualAllowed(q) ? t.man[o.key] : "", t.counts[o.key] + t.man[o.key], t.n]));
+      } else if (q.kind === "order") {
+        t.orders.forEach(o => rows.push([q.label, kindName[q.kind], q.question, "", o.seq.join("→"), judge(q, o.seq) ? "○" : "", o.n, "", "", "", "", o.n, t.n]));
+      } else if (q.kind === "text") {
+        const hid = S.hidden[q.id] || {};
+        Object.entries(S.answers[q.id] || {}).forEach(([p, a]) => rows.push([q.label, kindName[q.kind], q.question, hid[p] ? "画面では非表示" : "", a.x, "", 1, "", "", "", "", 1, t.n]));
+      }
+    });
+    const csv = "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    download(`回答集計_${safeName(SET.title)}_${stamp()}.csv`, csv, "text/csv;charset=utf-8");
+  }
+  function exportJson() {
+    const map = new Map();
+    const alias = (p) => { if (!map.has(p)) map.set(p, "P" + pad2(map.size + 1)); return map.get(p); };
+    SET.questions.forEach(q => Object.entries(S.answers[q.id] || {}).sort((a, b) => a[1].t - b[1].t).forEach(([p]) => alias(p)));
+    const out = {
+      app: "live-quiz", exportedAt: new Date().toISOString(), set: { file: S.file, title: SET.title },
+      session: { sid: S.sid, created: new Date(S.created).toISOString() },
+      questions: SET.questions.filter(q => q.kind !== "summary").map(q => ({
+        id: q.id, label: q.label, kind: q.kind, title: plainTitle(q.title), question: q.question, confidence: q.conf,
+        options: q.options || null, answer: q.answer || null, altAnswer: q.altAnswer || null,
+        manual: S.manual[q.id] || null,
+        responses: Object.entries(S.answers[q.id] || {}).map(([p, a]) => ({
+          participant: alias(p), choice: a.c, confidence: a.f, text: a.x, hidden: !!(S.hidden[q.id] || {})[p],
+          correct: QUIZ.has(q.kind) ? judge(q, a.c) : null, at: new Date(a.t).toISOString()
+        }))
+      }))
+    };
+    download(`回答データ_${safeName(SET.title)}_${stamp()}.json`, JSON.stringify(out, null, 2), "application/json");
+  }
+
+  /* ---------- 操作 ---------- */
+  async function copyUrl() {
+    const u = joinUrl();
+    if (!u) return;
+    try { await navigator.clipboard.writeText(u); toast("参加用アドレスをコピーしました"); }
+    catch (e) { prompt("このアドレスをコピーしてください", u); }
+  }
+  function openJoin() {
+    $("joinUrlBig").textContent = joinUrlShort() || "（アドレスなし）";
+    $("joinQrBig").innerHTML = qrHTML();
+    if (!$("dlgJoin").open) $("dlgJoin").showModal();
+  }
+  function fillMenu() {
+    $("selSet").innerHTML = SETS.map((s, i) => `<option value="${i}" ${s.set && S && s.file === S.file ? "selected" : ""} ${s.set ? "" : "disabled"}>${esc(s.set ? `${s.set.title}（${s.file}）` : `${s.file}：読み込めません`)}</option>`).join("");
+    const errs = SETS.filter(s => s.error);
+    $("setErrors").textContent = errs.length ? "読み込めなかったファイル：" + errs.map(s => `${s.file}（${s.error}）`).join("、") : "";
+    $("sessionInfo").textContent = S ? `セッション ${S.sid}・開始 ${new Date(S.created).toLocaleString("ja-JP")}` : "";
+    const addrs = INFO.addrs.length ? INFO.addrs : [];
+    $("selAddr").innerHTML = addrs.map(a => `<option value="${esc(a)}" ${a === (INFO.addrs.includes(PREFS.addr) ? PREFS.addr : addrs[0]) ? "selected" : ""}>http://${esc(a)}:${esc(INFO.port)}/</option>`).join("") || "<option value=''>見つかりません</option>";
+    $("inpCustom").value = PREFS.custom || "";
+    $("selPalette").innerHTML = PALETTES.map(p => `<option value="${p.id}" ${p.id === (document.documentElement.dataset.palette || "green") ? "selected" : ""}>${p.name}</option>`).join("");
+    $("serverInfo").textContent = `中継サーバー：${INFO.server === "powershell" ? "PowerShell版" : INFO.server === "python" ? "Python版" : "不明"} ${INFO.version || ""}・ポート ${INFO.port}`;
+  }
+  function openMenu(section) {
+    fillMenu();
+    if (!$("dlgMenu").open) $("dlgMenu").showModal();
+    if (section === "help") $("secHelp").scrollIntoView({ block: "nearest" });
+  }
+  function applyPalette() {
+    const p = PALETTES.some(x => x.id === PREFS.palette) ? PREFS.palette : "green";
+    document.documentElement.dataset.palette = p;
+  }
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => toast("全画面表示にできませんでした"));
+  }
+  function toggleLive() { const q = cur(); if (!q || q.kind === "summary" || q.kind === "text") return; S.live = !S.live; changed(); }
+
+  function bindUI() {
+    $("btnNext").onclick = nextStep;
+    $("btnPrev").onclick = prevStep;
+    $("btnReopen").onclick = reopen;
+    $("btnRedo").onclick = redo;
+    $("btnUnhide").onclick = () => { const q = cur(); if (q) { delete S.hidden[q.id]; saveSoon(); markDirty(); updateLive(); renderControls(); } };
+    $("chkLive").onchange = (e) => { S.live = e.target.checked; changed(); };
+    $("chkManual").onchange = (e) => { S.manualOn = e.target.checked; changed(); };
+    $("btnJoin").onclick = openJoin;
+    $("btnMenu").onclick = () => openMenu();
+    $("btnCopy2").onclick = copyUrl;
+    document.querySelectorAll("dialog [data-close]").forEach(b => { b.onclick = () => b.closest("dialog").close(); });
+    document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", (e) => { if (e.target === d) d.close(); }));
+    $("btnUseSet").onclick = () => { const e = SETS[+$("selSet").value]; if (e && e.set && startSession(e, true)) $("dlgMenu").close(); };
+    $("btnReloadSets").onclick = async () => {
+      try { await loadSets(); fillMenu(); toast("問題セットを読み直しました（切り替えるまで今のセットのまま進みます）"); } catch (e) { toast("読み直せませんでした"); }
+    };
+    $("btnNewSession").onclick = () => { const e = SETS.find(s => s.file === S.file && s.set); if (e && startSession(e, true)) $("dlgMenu").close(); };
+    $("btnCsv").onclick = exportCsv;
+    $("btnJson").onclick = exportJson;
+    $("btnAddr").onclick = () => {
+      const custom = $("inpCustom").value.trim();
+      if (custom && !/^https?:\/\/[^\s]+$/i.test(custom)) { toast("http:// から始まるアドレスを入力してください"); return; }
+      PREFS.addr = $("selAddr").value; PREFS.custom = custom; writeJSON(LS_PREFS, PREFS);
+      stageKey = ""; renderAll(); toast("参加用アドレスを反映しました");
+    };
+    $("selPalette").onchange = (e) => { PREFS.palette = e.target.value; writeJSON(LS_PREFS, PREFS); applyPalette(); markDirty(); };
+    $("btnFull").onclick = toggleFullscreen;
+    document.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.key === "Process") return;
+      const t = e.target, tag = (t.tagName || "").toLowerCase(), type = (t.type || "").toLowerCase();
+      // 文字を入力する欄だけは対象外。チェックボックスやボタンを押した直後でも、リモコンで進められるようにする
+      const textEntry = tag === "textarea" || tag === "select" || t.isContentEditable || (tag === "input" && !["checkbox", "radio", "button", "submit"].includes(type));
+      if (textEntry) return;
+      if (document.querySelector("dialog[open]")) return;
+      const onButton = tag === "button" || tag === "summary" || tag === "a" || tag === "input";
+      const k = e.key;
+      if (k === "ArrowRight" || k === "PageDown" || ((k === " " || k === "Enter") && !onButton)) { e.preventDefault(); nextStep(); }
+      else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); prevStep(); }
+      else if (k === "q" || k === "Q") openJoin();
+      else if (k === "f" || k === "F") toggleFullscreen();
+      else if (k === "l" || k === "L") toggleLive();
+      else if (k === "?" || k === "h" || k === "H") openMenu("help");
+    });
+  }
+
+  // 同じブラウザーで講師画面を2つ開くと進行がぶつかるので、後から開いた方を止める
+  function hostLock() {
+    if (!("BroadcastChannel" in window)) return;
+    const ch = new BroadcastChannel("live-quiz-host");
+    const me = rid(6);
+    ch.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.type === "hello" && m.id !== me && !passive) ch.postMessage({ type: "here", id: me });
+      if (m.type === "here" && m.id !== me && !passive && !hostLock.settled) goPassive(ch, me);
+      if (m.type === "takeover" && m.id !== me && !passive) goPassive(ch, me);
+    };
+    ch.postMessage({ type: "hello", id: me });
+    setTimeout(() => { hostLock.settled = true; }, 600);
+  }
+  function goPassive(ch, me) {
+    if (S && !passive) writeJSON(LS_STATE, S);  // 引き継ぐタブが最新の状態を読めるようにする
+    passive = true;
+    const ov = document.createElement("div");
+    ov.className = "overlay";
+    ov.innerHTML = `<div class="box"><h2>別のタブで講師画面が開いています</h2><p>進行がぶつからないよう、このタブは止めました。こちらで続ける場合は下のボタンを押してください（もう一方のタブが止まります）。</p><button class="btn primary" type="button">こちらで続ける</button></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector("button").onclick = () => { ch.postMessage({ type: "takeover", id: me }); location.reload(); };
+    renderControls();
+  }
+
+  async function init() {
+    PREFS = Object.assign(PREFS, readJSON(LS_PREFS) || {});
+    applyPalette();
+    bindUI();
+    hostLock();
+    await loadInfo();
+    try { await loadSets(); } catch (e) { SETS = []; setServer(false); }
+    restoreOrStart();
+    stageKey = "";
+    renderAll();
+    loopEvents();
+    setInterval(tick, 1000);
+    window.addEventListener("beforeunload", () => { if (S && !passive) writeJSON(LS_STATE, S); });
+  }
+  init();
+  </script>
+</body>
+</html>
